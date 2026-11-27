@@ -1,0 +1,73 @@
+﻿package com.localcompanion.mini.ui
+
+import android.os.Handler
+import android.os.Looper
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+data class ChatUiLine(val role: String, val text: String)
+
+object ChatBus {
+    private val main = Handler(Looper.getMainLooper())
+    private val _lines = MutableStateFlow<List<ChatUiLine>>(emptyList())
+    val lines: StateFlow<List<ChatUiLine>> = _lines
+    private val _status = MutableStateFlow("")
+    val status: StateFlow<String> = _status
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy
+    @Volatile
+    var stopRequested: Boolean = false
+
+    private fun onMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block()
+        else main.post(block)
+    }
+
+    fun setStatus(v: String) = onMain { _status.value = v }
+
+    fun setBusy(v: Boolean) = onMain {
+        _busy.value = v
+        if (!v) stopRequested = false
+    }
+
+    fun appendUser(text: String) = onMain {
+        _lines.value = _lines.value + ChatUiLine("user", text)
+    }
+
+    fun beginAssistant() = onMain {
+        _lines.value = _lines.value + ChatUiLine("assistant", "")
+    }
+
+    fun appendAssistant(piece: String) = onMain {
+        val cur = _lines.value.toMutableList()
+        if (cur.isEmpty() || cur.last().role != "assistant") {
+            cur.add(ChatUiLine("assistant", piece))
+        } else {
+            val last = cur.removeAt(cur.lastIndex)
+            cur.add(last.copy(text = last.text + piece))
+        }
+        _lines.value = cur
+    }
+
+    /** Replace the last assistant bubble (used after sanitizing ghost thoughts). */
+    fun setAssistantText(text: String) = onMain {
+        val cur = _lines.value.toMutableList()
+        if (cur.isEmpty() || cur.last().role != "assistant") {
+            if (text.isNotBlank()) cur.add(ChatUiLine("assistant", text))
+        } else {
+            cur[cur.lastIndex] = ChatUiLine("assistant", text)
+        }
+        _lines.value = cur
+    }
+
+    fun finishAssistant() = onMain {
+        val cur = _lines.value
+        if (cur.isNotEmpty() && cur.last().role == "assistant" && cur.last().text.isBlank()) {
+            _lines.value = cur.dropLast(1)
+        }
+    }
+
+    fun seed(history: List<ChatUiLine>) = onMain {
+        _lines.value = history
+    }
+}

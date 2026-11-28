@@ -12,6 +12,11 @@
     <string name="action_back">戻る</string>
     <string name="action_delete">削除</string>
     <string name="action_paste_pairing">クリップボードから接続情報を貼り付け</string>
+    <string name="action_scan_qr">QRを読み取る</string>
+    <string name="scan_qr_title">接続用QR</string>
+    <string name="scan_qr_hint">PCの設定に出ているQRを、枠の中に入れてください。</string>
+    <string name="camera_denied">カメラが許可されていないので、QRを読めません。</string>
+    <string name="error_loopback">127.0.0.1 はスマホ自身です。PC側の待ち受けを自宅ネットワークか VPN のアドレスに変えてから、もう一度読み取ってください。</string>
     <string name="action_connect_test">保存して接続テスト</string>
     <string name="action_show_token">表示</string>
     <string name="action_hide_token">隠す</string>
@@ -24,7 +29,7 @@
 
     <string name="settings_title">設定</string>
     <string name="settings_connection">PC の LocalCompanion に接続</string>
-    <string name="settings_connection_hint">PC 版の設定でスマートフォン連携を有効にし、「接続情報をコピー」した内容を貼り付けてください。平文 HTTP は自宅 LAN や VPN（Tailscale など）のアドレスだけ許可されます。</string>
+    <string name="settings_connection_hint">PC 版の設定でスマートフォン連携を有効にし、待ち受けを自宅ネットワークか VPN のアドレスにしてから、QRを読み取るか接続情報を貼り付けてください。127.0.0.1 はスマホ自身なので届きません。</string>
     <string name="settings_endpoint_label">接続先アドレス</string>
     <string name="settings_endpoint_hint">http://&lt;PC-IP&gt;:8787</string>
     <string name="settings_token_label">認証トークン</string>

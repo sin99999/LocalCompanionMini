@@ -59,6 +59,17 @@ class RemoteEndpointPolicyTest {
         assertEquals("http://100.100.10.20:8787", ok.endpoint)
         assertEquals(token, ok.token)
 
+        val urlKey = """{"url":"http://192.168.0.20:8787","token":"$token"}"""
+        val fromUrl = RemoteEndpointPolicy.parsePairingPayload(urlKey)
+        assertTrue(fromUrl is PairingParseResult.Valid)
+        assertEquals("http://192.168.0.20:8787", (fromUrl as PairingParseResult.Valid).endpoint)
+
+        val loopback = RemoteEndpointPolicy.parsePairingPayload(
+            """{"endpoint":"http://127.0.0.1:8787","token":"$token"}""",
+        )
+        assertTrue(loopback is PairingParseResult.Invalid)
+        assertEquals("loopback", (loopback as PairingParseResult.Invalid).reason)
+
         assertTrue(RemoteEndpointPolicy.parsePairingPayload("not json") is PairingParseResult.Invalid)
         assertTrue(
             RemoteEndpointPolicy.parsePairingPayload("""{"endpoint":"http://8.8.8.8:8787","token":"$token"}""")

@@ -116,16 +116,29 @@ object RemoteEndpointPolicy {
         }
 
         val endpointRaw = obj.optString("endpoint", "").trim()
+            .ifBlank { obj.optString("url", "").trim() }
         val token = obj.optString("token", "").trim()
 
         val ep = validateEndpoint(endpointRaw)
         if (ep !is EndpointValidation.Valid) {
             return PairingParseResult.Invalid("invalid_endpoint")
         }
+        if (isLoopbackEndpoint(ep.normalizedUrl)) {
+            return PairingParseResult.Invalid("loopback")
+        }
         if (token.length < MIN_TOKEN_LENGTH) {
             return PairingParseResult.Invalid("invalid_token")
         }
         return PairingParseResult.Valid(ep.normalizedUrl, token)
+    }
+
+    fun isLoopbackEndpoint(normalizedUrl: String): Boolean {
+        val host = try {
+            URI(normalizedUrl).host?.trim().orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+        return host == "127.0.0.1"
     }
 
     fun maskToken(token: String): String {

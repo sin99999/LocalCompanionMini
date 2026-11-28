@@ -12,6 +12,11 @@
     <string name="action_back">Back</string>
     <string name="action_delete">Delete</string>
     <string name="action_paste_pairing">Paste pairing JSON from clipboard</string>
+    <string name="action_scan_qr">Scan QR</string>
+    <string name="scan_qr_title">Pairing QR</string>
+    <string name="scan_qr_hint">Put the QR shown in the PC settings inside the frame.</string>
+    <string name="camera_denied">Camera permission is off, so the QR cannot be read.</string>
+    <string name="error_loopback">127.0.0.1 is this phone, not the PC. On the PC, choose a home-network or VPN address, then scan again.</string>
     <string name="action_connect_test">Save &amp; test connection</string>
     <string name="action_show_token">Show</string>
     <string name="action_hide_token">Hide</string>
@@ -24,7 +29,7 @@
 
     <string name="settings_title">Settings</string>
     <string name="settings_connection">Connect to PC LocalCompanion</string>
-    <string name="settings_connection_hint">Enable smartphone remote connection in PC LocalCompanion settings, click Copy pairing info, and paste it here. Plain HTTP is allowed only for private LAN or VPN (e.g. Tailscale) addresses.</string>
+    <string name="settings_connection_hint">On the PC, turn on smartphone remote connection and choose a home-network or VPN address. Then scan the QR or paste the pairing info. 127.0.0.1 is this phone, so it cannot reach the PC.</string>
     <string name="settings_endpoint_label">Endpoint address</string>
     <string name="settings_endpoint_hint">http://&lt;PC-IP&gt;:8787</string>
     <string name="settings_token_label">Auth token</string>

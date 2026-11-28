@@ -47,6 +47,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private fun pairingErrorText(context: Context, reason: String): String {
+    val key = if (reason == "loopback") R.string.error_loopback else R.string.status_pairing_invalid
+    return context.getString(key)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
@@ -69,12 +74,17 @@ fun SettingsScreen(
     var voicevoxOn by remember { mutableStateOf(initial.voicevoxEnabled) }
     var deviceTtsOn by remember { mutableStateOf(SpeechReader.isEnabled(context)) }
     var reasoningOn by remember { mutableStateOf(ReasoningPref.isOn(context)) }
+    var scanning by remember { mutableStateOf(false) }
 
     fun saveAndTest(rawEndpoint: String, rawToken: String) {
         if (testing || busy || RemoteChatController.isBusy()) return
         val ep = RemoteEndpointPolicy.validateEndpoint(rawEndpoint)
         if (ep !is EndpointValidation.Valid) {
             testStatus = context.getString(R.string.error_invalid_endpoint)
+            return
+        }
+        if (RemoteEndpointPolicy.isLoopbackEndpoint(ep.normalizedUrl)) {
+            testStatus = context.getString(R.string.error_loopback)
             return
         }
         val cleanToken = rawToken.trim()
@@ -126,9 +136,25 @@ fun SettingsScreen(
         when (val parsed = RemoteEndpointPolicy.parsePairingPayload(text)) {
             is PairingParseResult.Valid -> saveAndTest(parsed.endpoint, parsed.token)
             is PairingParseResult.Invalid -> {
-                testStatus = context.getString(R.string.status_pairing_invalid)
+                testStatus = pairingErrorText(context, parsed.reason)
             }
         }
+    }
+
+    if (scanning) {
+        PairingScanScreen(
+            onBack = { scanning = false },
+            onScanned = { raw ->
+                scanning = false
+                when (val parsed = RemoteEndpointPolicy.parsePairingPayload(raw)) {
+                    is PairingParseResult.Valid -> saveAndTest(parsed.endpoint, parsed.token)
+                    is PairingParseResult.Invalid -> {
+                        testStatus = pairingErrorText(context, parsed.reason)
+                    }
+                }
+            },
+        )
+        return
     }
 
     Scaffold(
@@ -157,9 +183,16 @@ fun SettingsScreen(
                 modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
             )
             OutlinedButton(
-                onClick = { pastePairingFromClipboard() },
+                onClick = { scanning = true },
                 enabled = !testing && !busy,
                 modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.action_scan_qr))
+            }
+            OutlinedButton(
+                onClick = { pastePairingFromClipboard() },
+                enabled = !testing && !busy,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             ) {
                 Text(stringResource(R.string.action_paste_pairing))
             }

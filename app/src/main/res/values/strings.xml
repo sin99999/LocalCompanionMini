@@ -3,6 +3,8 @@
     <string name="app_name">LocalCompanion Mini</string>
     <string name="hint_message">メッセージ</string>
     <string name="action_send">送る</string>
+    <string name="action_voice_input">音声</string>
+    <string name="action_voice_input_stop">終了</string>
     <string name="action_stop">止める</string>
     <string name="action_ok">よいです</string>
     <string name="action_cancel">やめる</string>
@@ -39,7 +41,7 @@
     <string name="settings_reasoning">推論</string>
     <string name="settings_reasoning_body">返答の前に PC 側のモデルが考える時間を使います。オフの方が速く返ります。</string>
     <string name="settings_voicevox">PC の VOICEVOX で読み上げ</string>
-    <string name="settings_voicevox_body">返答を PC の VOICEVOX で音声合成し、この端末のスピーカーで再生します。</string>
+    <string name="settings_voicevox_body">返答の文ができ次第、PC の VOICEVOX で音声を作り、この端末のスピーカーで順に再生します。</string>
     <string name="settings_tts">端末の音声で読み上げ（予備）</string>
     <string name="settings_tts_body">PC の VOICEVOX がオフまたは使えないときに、Android 標準の音声で読み上げます。</string>
 
@@ -50,6 +52,10 @@
     <string name="status_voicevox_yes">利用可</string>
     <string name="status_voicevox_no">オフまたは未起動</string>
     <string name="status_sending">PC で生成しています…</string>
+    <string name="status_listening">音声を聞いています…</string>
+    <string name="status_mic_denied">マイクが許可されていないので、音声入力は使えません。</string>
+    <string name="status_mic_unavailable">この端末では音声入力を使えません。</string>
+    <string name="status_mic_failed">音声を認識できませんでした。もう一度試してください。</string>
     <string name="status_thinking">PC で考えています…</string>
     <string name="status_synthesizing_voice">音声を作成しています…</string>
     <string name="status_voicevox_unavailable">VOICEVOX は使えませんでした（本文のみ表示）。</string>

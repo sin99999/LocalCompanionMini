@@ -23,6 +23,7 @@ object RemoteChatController {
     private val stopFlag = AtomicBoolean(false)
     private val activeConnection = AtomicReference<HttpURLConnection?>(null)
     private val activeJob = AtomicReference<Job?>(null)
+    private val activeSpeech = AtomicReference<RemoteSpeechQueue?>(null)
 
     fun isBusy(): Boolean = busyLock.get()
 
@@ -42,6 +43,7 @@ object RemoteChatController {
             }
         }
         activeJob.get()?.cancel()
+        activeSpeech.get()?.cancel()
         RemoteAudioPlayer.stop()
         SpeechReader.stop()
         if (busyLock.get()) {
@@ -68,11 +70,14 @@ object RemoteChatController {
         stopFlag.set(false)
         ChatBus.stopRequested = false
         ChatBus.setBusy(true)
+        activeSpeech.get()?.cancel()
         RemoteAudioPlayer.stop()
         SpeechReader.stop()
 
         val job = scope.launch(Dispatchers.IO) {
             val store = ChatStore(appCtx)
+            val reply = StringBuilder()
+            var speech: RemoteSpeechQueue? = null
             try {
                 val charKey = settings.selectedPresetFileName
                 val convId = store.activeOrCreate(charKey)
@@ -80,8 +85,11 @@ object RemoteChatController {
                 ChatBus.appendUser(text)
                 ChatBus.beginAssistant()
                 ChatBus.setStatus(appCtx.getString(R.string.status_sending))
+                if (settings.voicevoxEnabled || SpeechReader.isEnabled(appCtx)) {
+                    speech = RemoteSpeechQueue(appCtx, settings) { stopFlag.get() }
+                    activeSpeech.set(speech)
+                }
 
-                val reply = StringBuilder()
                 var streamError: String? = null
                 val useReasoning = ReasoningPref.isOn(appCtx)
 
@@ -98,6 +106,7 @@ object RemoteChatController {
                             is RemoteStreamEvent.Content -> {
                                 reply.append(ev.text)
                                 ChatBus.appendAssistant(ev.text)
+                                speech?.offer(reply.toString(), flush = false)
                             }
                             is RemoteStreamEvent.Thought -> {
                                 ChatBus.setStatus(appCtx.getString(R.string.status_thinking))
@@ -115,8 +124,10 @@ object RemoteChatController {
                     store.add(convId, charKey, "assistant", finalReply)
                     ChatBus.setAssistantText(finalReply)
                     ChatBus.setStatus(appCtx.getString(R.string.status_connected))
-                    speakIfEnabled(appCtx, settings, finalReply)
+                    speech?.offer(finalReply, flush = true)
+                    speech?.finish()
                 } else {
+                    speech?.cancel()
                     ChatBus.finishAssistant()
                     ChatBus.setStatus(
                         streamError?.ifBlank { null }
@@ -124,9 +135,11 @@ object RemoteChatController {
                     )
                 }
             } catch (ex: RemoteCallException) {
+                finishSpeechAfterFailure(speech, reply)
                 ChatBus.finishAssistant()
                 ChatBus.setStatus(describeError(appCtx, ex))
             } catch (_: Exception) {
+                finishSpeechAfterFailure(speech, reply)
                 ChatBus.finishAssistant()
                 if (stopFlag.get()) {
                     ChatBus.setStatus(appCtx.getString(R.string.status_stopped))
@@ -144,33 +157,18 @@ object RemoteChatController {
         activeJob.set(job)
     }
 
-    private fun speakIfEnabled(
-        context: Context,
-        settings: RemoteConnectionSettings,
-        replyText: String,
-    ) {
-        if (stopFlag.get()) return
-        if (settings.voicevoxEnabled) {
-            try {
-                ChatBus.setStatus(context.getString(R.string.status_synthesizing_voice))
-                val wav = RemoteHttpClient.synthesizeTts(
-                    endpoint = settings.endpoint,
-                    token = settings.token,
-                    text = replyText.take(1000),
-                )
-                if (!stopFlag.get()) {
-                    RemoteAudioPlayer.playWav(context, wav)
-                }
-                ChatBus.setStatus(context.getString(R.string.status_connected))
-                return
-            } catch (_: Exception) {
-                ChatBus.setStatus(context.getString(R.string.status_voicevox_unavailable))
-                // VOICEVOX が使えない場合、端末 TTS がオンならフォールバック再生する
-            }
+    private fun finishSpeechAfterFailure(speech: RemoteSpeechQueue?, reply: StringBuilder) {
+        if (stopFlag.get()) {
+            speech?.cancel()
+            return
         }
-        if (!stopFlag.get() && SpeechReader.isEnabled(context)) {
-            SpeechReader.speak(context, replyText)
+        val partial = reply.toString().trim()
+        if (partial.isEmpty()) {
+            speech?.cancel()
+            return
         }
+        speech?.offer(partial, flush = true)
+        speech?.finish()
     }
 
     fun describeError(context: Context, ex: RemoteCallException): String {

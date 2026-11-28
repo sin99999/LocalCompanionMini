@@ -1,6 +1,12 @@
 ﻿package com.localcompanion.mini.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.speech.SpeechRecognizer
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -46,11 +53,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.localcompanion.mini.R
 import com.localcompanion.mini.chat.ChatStore
+import com.localcompanion.mini.remote.RemoteAudioPlayer
 import com.localcompanion.mini.remote.RemoteCallException
 import com.localcompanion.mini.remote.RemoteCharacter
 import com.localcompanion.mini.remote.RemoteChatController
 import com.localcompanion.mini.remote.RemoteHttpClient
 import com.localcompanion.mini.remote.RemoteSettingsStore
+import com.localcompanion.mini.speech.SpeechInput
+import com.localcompanion.mini.speech.SpeechReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -66,6 +76,7 @@ fun ChatApp() {
     val busy by ChatBus.busy.collectAsState()
 
     var draft by remember { mutableStateOf("") }
+    var listening by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var showCharMenu by remember { mutableStateOf(false) }
@@ -73,6 +84,13 @@ fun ChatApp() {
     var charName by remember { mutableStateOf("AI") }
     var characters by remember { mutableStateOf<List<RemoteCharacter>>(emptyList()) }
     val listState = rememberLazyListState()
+    val pcVoice by RemoteAudioPlayer.active.collectAsState()
+    val deviceVoice by SpeechReader.active.collectAsState()
+    val micActions = remember { MicActions() }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) micActions.begin()
+        else ChatBus.setStatus(context.getString(R.string.status_mic_denied))
+    }
 
     suspend fun reloadActiveConversation() {
         withContext(Dispatchers.IO) {
@@ -128,11 +146,80 @@ fun ChatApp() {
         refreshConnectionFromPc()
     }
 
+    LaunchedEffect(showSettings, showHistory) {
+        if (showSettings || showHistory) {
+            SpeechInput.cancel()
+            listening = false
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { SpeechInput.cancel() }
+    }
+
     LaunchedEffect(lines.size, lines.lastOrNull()?.text?.length) {
         if (lines.isNotEmpty()) listState.animateScrollToItem(lines.lastIndex)
     }
 
+    fun restoreAfterListen(previous: String) {
+        listening = false
+        ChatBus.setStatus(previous)
+    }
+
+    fun beginListen() {
+        val base = draft
+        val previous = status
+        val started = SpeechInput.start(
+            context,
+            onPartial = { draft = joinSpoken(base, it) },
+            onResult = {
+                draft = joinSpoken(base, it)
+                restoreAfterListen(previous)
+            },
+            onEnd = { restoreAfterListen(previous) },
+            onError = { code ->
+                listening = false
+                val msg = if (code == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                    context.getString(R.string.status_mic_denied)
+                } else {
+                    context.getString(R.string.status_mic_failed)
+                }
+                ChatBus.setStatus(msg)
+            },
+        )
+        if (!started) {
+            listening = false
+            ChatBus.setStatus(context.getString(R.string.status_mic_unavailable))
+            return
+        }
+        listening = true
+        ChatBus.setStatus(context.getString(R.string.status_listening))
+    }
+
+    micActions.begin = { beginListen() }
+
+    fun toggleMic() {
+        if (busy || RemoteChatController.isBusy()) return
+        if (listening) {
+            SpeechInput.finish()
+            return
+        }
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        beginListen()
+    }
+
     fun sendDraft() {
+        if (listening) {
+            SpeechInput.cancel()
+            listening = false
+        }
         val t = draft.trim()
         if (t.isEmpty() || busy || RemoteChatController.isBusy()) return
         keyboard?.hide()
@@ -266,11 +353,22 @@ fun ChatApp() {
                         .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    TextButton(
+                        onClick = { toggleMic() },
+                        enabled = !busy && configured,
+                    ) {
+                        Text(
+                            stringResource(
+                                if (listening) R.string.action_voice_input_stop else R.string.action_voice_input,
+                            ),
+                        )
+                    }
                     OutlinedTextField(
                         value = draft,
-                        onValueChange = { if (!busy) draft = it },
+                        onValueChange = { if (!busy && !listening) draft = it },
                         modifier = Modifier.weight(1f),
                         enabled = !busy && configured,
+                        readOnly = listening,
                         singleLine = false,
                         maxLines = 4,
                         placeholder = { Text(stringResource(R.string.hint_message)) },
@@ -284,7 +382,7 @@ fun ChatApp() {
                     ) { Text(stringResource(R.string.action_send)) }
                     Button(
                         onClick = { RemoteChatController.stop(context) },
-                        enabled = busy,
+                        enabled = busy || pcVoice || deviceVoice,
                         modifier = Modifier.padding(start = 8.dp),
                     ) { Text(stringResource(R.string.action_stop)) }
                 }
@@ -300,25 +398,40 @@ private fun ChatBubble(line: ChatUiLine) {
         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
         contentAlignment = if (fromUser) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
-        Surface(
-            color = if (fromUser) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant
-            },
-            shape = RoundedCornerShape(
-                topStart = 14.dp,
-                topEnd = 14.dp,
-                bottomStart = if (fromUser) 14.dp else 4.dp,
-                bottomEnd = if (fromUser) 4.dp else 14.dp,
-            ),
-            modifier = Modifier.widthIn(max = 320.dp),
-        ) {
+        if (fromUser) {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(
+                    topStart = 14.dp,
+                    topEnd = 14.dp,
+                    bottomStart = 14.dp,
+                    bottomEnd = 4.dp,
+                ),
+                modifier = Modifier.widthIn(max = 320.dp),
+            ) {
+                Text(
+                    text = line.text.ifBlank { "…" },
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+        } else {
             Text(
                 text = line.text.ifBlank { "…" },
                 style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.padding(vertical = 8.dp),
             )
         }
     }
+}
+
+private class MicActions {
+    var begin: () -> Unit = {}
+}
+
+private fun joinSpoken(base: String, spoken: String): String {
+    val extra = spoken.trim()
+    if (extra.isEmpty()) return base
+    if (base.isBlank()) return extra
+    return base.trimEnd() + " " + extra
 }

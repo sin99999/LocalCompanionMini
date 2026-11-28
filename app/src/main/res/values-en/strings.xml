@@ -3,6 +3,8 @@
     <string name="app_name">LocalCompanion Mini</string>
     <string name="hint_message">Message</string>
     <string name="action_send">Send</string>
+    <string name="action_voice_input">Voice</string>
+    <string name="action_voice_input_stop">Done</string>
     <string name="action_stop">Stop</string>
     <string name="action_ok">OK</string>
     <string name="action_cancel">Cancel</string>
@@ -39,7 +41,7 @@
     <string name="settings_reasoning">Reasoning</string>
     <string name="settings_reasoning_body">Lets the PC model think before replying. Turning it off replies faster.</string>
     <string name="settings_voicevox">Speak with PC VOICEVOX</string>
-    <string name="settings_voicevox_body">Synthesizes replies with PC VOICEVOX and plays audio on this device.</string>
+    <string name="settings_voicevox_body">Starts speaking each finished sentence with PC VOICEVOX while the reply is still being written, and plays it on this device.</string>
     <string name="settings_tts">Device TTS fallback</string>
     <string name="settings_tts_body">Uses Android system speech when PC VOICEVOX is disabled or unavailable.</string>
 
@@ -50,6 +52,10 @@
     <string name="status_voicevox_yes">available</string>
     <string name="status_voicevox_no">off or stopped</string>
     <string name="status_sending">Generating on PC…</string>
+    <string name="status_listening">Listening…</string>
+    <string name="status_mic_denied">Microphone permission is off, so voice input cannot be used.</string>
+    <string name="status_mic_unavailable">Voice input is not available on this device.</string>
+    <string name="status_mic_failed">Voice input could not recognize speech. Please try again.</string>
     <string name="status_thinking">Thinking on PC…</string>
     <string name="status_synthesizing_voice">Synthesizing voice…</string>
     <string name="status_voicevox_unavailable">VOICEVOX unavailable (text shown only).</string>

@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.localcompanion.mini.R
 import com.localcompanion.mini.chat.ChatFontPref
+import com.localcompanion.mini.chat.ChatMarkdownLayout
 import com.localcompanion.mini.chat.ChatStore
 import com.localcompanion.mini.remote.RemoteAudioPlayer
 import com.localcompanion.mini.remote.RemoteCallException
@@ -409,6 +410,11 @@ private fun ChatBubble(line: ChatUiLine, readingStyle: TextStyle) {
         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
         contentAlignment = if (fromUser) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
+        val shown = if (fromUser) {
+            line.text
+        } else {
+            ChatMarkdownLayout.normalize(line.text)
+        }
         if (fromUser) {
             Surface(
                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -421,14 +427,14 @@ private fun ChatBubble(line: ChatUiLine, readingStyle: TextStyle) {
                 modifier = Modifier.widthIn(max = 320.dp),
             ) {
                 Text(
-                    text = line.text.ifBlank { "…" },
+                    text = shown.ifBlank { "…" },
                     style = readingStyle,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
         } else {
             Text(
-                text = line.text.ifBlank { "…" },
+                text = shown.ifBlank { "…" },
                 style = readingStyle,
                 modifier = Modifier.padding(vertical = 8.dp),
             )

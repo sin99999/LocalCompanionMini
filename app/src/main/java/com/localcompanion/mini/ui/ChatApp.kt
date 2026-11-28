@@ -48,10 +48,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.localcompanion.mini.R
+import com.localcompanion.mini.chat.ChatFontPref
 import com.localcompanion.mini.chat.ChatStore
 import com.localcompanion.mini.remote.RemoteAudioPlayer
 import com.localcompanion.mini.remote.RemoteCallException
@@ -71,6 +73,9 @@ fun ChatApp() {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
+    ChatFontPref.ensureLoaded(context)
+    val fontSp by ChatFontPref.sp.collectAsState()
+    val readingStyle = chatReadingStyle(fontSp)
     val lines by ChatBus.lines.collectAsState()
     val status by ChatBus.status.collectAsState()
     val busy by ChatBus.busy.collectAsState()
@@ -344,7 +349,7 @@ fun ChatApp() {
                 }
                 LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
                     items(lines) { line ->
-                        ChatBubble(line)
+                        ChatBubble(line, readingStyle)
                     }
                 }
                 Row(
@@ -371,7 +376,13 @@ fun ChatApp() {
                         readOnly = listening,
                         singleLine = false,
                         maxLines = 4,
-                        placeholder = { Text(stringResource(R.string.hint_message)) },
+                        textStyle = readingStyle,
+                        placeholder = {
+                            Text(
+                                stringResource(R.string.hint_message),
+                                style = readingStyle,
+                            )
+                        },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { sendDraft() }),
                     )
@@ -392,7 +403,7 @@ fun ChatApp() {
 }
 
 @Composable
-private fun ChatBubble(line: ChatUiLine) {
+private fun ChatBubble(line: ChatUiLine, readingStyle: TextStyle) {
     val fromUser = line.role == "user"
     Box(
         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
@@ -411,14 +422,14 @@ private fun ChatBubble(line: ChatUiLine) {
             ) {
                 Text(
                     text = line.text.ifBlank { "…" },
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = readingStyle,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
         } else {
             Text(
                 text = line.text.ifBlank { "…" },
-                style = MaterialTheme.typography.bodyMedium,
+                style = readingStyle,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
         }

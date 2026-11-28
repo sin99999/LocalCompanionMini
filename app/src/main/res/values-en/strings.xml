@@ -36,6 +36,9 @@
     <string name="settings_endpoint_hint">http://&lt;PC-IP&gt;:8787</string>
     <string name="settings_token_label">Auth token</string>
     <string name="settings_token_hint">Token generated on PC</string>
+    <string name="settings_font">Text size</string>
+    <string name="settings_font_body">Used for chat messages, the input field, and history titles.</string>
+    <string name="settings_font_preview">The chat is shown at this size.</string>
     <string name="settings_characters">PC characters</string>
     <string name="settings_characters_hint">Characters registered on PC are loaded when the connection test succeeds.</string>
     <string name="settings_reasoning">Reasoning</string>

@@ -12,8 +12,8 @@ android {
         applicationId = "com.localcompanion.mini"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "0.3.3"
+        versionCode = 20
+        versionName = "0.3.4"
     }
 
     buildTypes {

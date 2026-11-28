@@ -16,11 +16,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +36,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.localcompanion.mini.R
+import com.localcompanion.mini.chat.ChatFontPref
+import com.localcompanion.mini.chat.ChatFontScale
 import com.localcompanion.mini.chat.ReasoningPref
 import com.localcompanion.mini.remote.EndpointValidation
 import com.localcompanion.mini.remote.PairingParseResult
@@ -43,6 +47,7 @@ import com.localcompanion.mini.remote.RemoteEndpointPolicy
 import com.localcompanion.mini.remote.RemoteHttpClient
 import com.localcompanion.mini.remote.RemoteSettingsStore
 import com.localcompanion.mini.speech.SpeechReader
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,6 +66,8 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    ChatFontPref.ensureLoaded(context)
+    val fontSp by ChatFontPref.sp.collectAsState()
     val initial = remember { RemoteSettingsStore.load(context) }
 
     var endpointText by remember { mutableStateOf(initial.endpoint) }
@@ -252,6 +259,31 @@ fun SettingsScreen(
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
+
+            HorizontalDivider(Modifier.padding(vertical = 14.dp))
+
+            Text(stringResource(R.string.settings_font), style = MaterialTheme.typography.titleMedium)
+            Text(
+                stringResource(R.string.settings_font_body),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Text(
+                fontSp.toString(),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            Slider(
+                value = fontSp.toFloat(),
+                onValueChange = { ChatFontPref.setSp(context, it.roundToInt()) },
+                valueRange = ChatFontScale.MIN_SP.toFloat()..ChatFontScale.MAX_SP.toFloat(),
+                steps = ChatFontScale.MAX_SP - ChatFontScale.MIN_SP - 1,
+            )
+            Text(
+                stringResource(R.string.settings_font_preview),
+                style = chatReadingStyle(fontSp),
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
 
             HorizontalDivider(Modifier.padding(vertical = 14.dp))
 

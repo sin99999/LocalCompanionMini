@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -29,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.localcompanion.mini.R
+import com.localcompanion.mini.chat.ChatFontPref
 import com.localcompanion.mini.chat.ChatStore
 import com.localcompanion.mini.chat.ConversationSummary
 import com.localcompanion.mini.remote.RemoteChatController
@@ -47,6 +49,9 @@ fun HistoryScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    ChatFontPref.ensureLoaded(context)
+    val fontSp by ChatFontPref.sp.collectAsState()
+    val readingStyle = chatReadingStyle(fontSp)
     var refresh by remember { mutableIntStateOf(0) }
     var rows by remember { mutableStateOf<List<ConversationSummary>>(emptyList()) }
     var pendingDelete by remember { mutableStateOf<ConversationSummary?>(null) }
@@ -112,7 +117,7 @@ fun HistoryScreen(
                             modifier = Modifier.weight(1f),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = readingStyle,
                         )
                         TextButton(
                             enabled = !busy,

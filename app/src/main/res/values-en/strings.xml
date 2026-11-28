@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LocalCompanion Mini</string>
+    <string name="hint_message">Message</string>
+    <string name="action_send">Send</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_ok">OK</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_settings">⚙</string>
+    <string name="action_new_chat">New</string>
+    <string name="action_history">History</string>
+    <string name="action_back">Back</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_paste_pairing">Paste pairing JSON from clipboard</string>
+    <string name="action_connect_test">Save &amp; test connection</string>
+    <string name="action_show_token">Show</string>
+    <string name="action_hide_token">Hide</string>
+    <string name="action_open_settings">Open connection settings</string>
+
+    <string name="history_title">History</string>
+    <string name="history_empty">No conversations yet.</string>
+    <string name="history_delete_title">Delete this conversation?</string>
+    <string name="history_delete_body">Messages in this conversation cannot be restored.</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="settings_connection">Connect to PC LocalCompanion</string>
+    <string name="settings_connection_hint">Enable smartphone remote connection in PC LocalCompanion settings, click Copy pairing info, and paste it here. Plain HTTP is allowed only for private LAN or VPN (e.g. Tailscale) addresses.</string>
+    <string name="settings_endpoint_label">Endpoint address</string>
+    <string name="settings_endpoint_hint">http://&lt;PC-IP&gt;:8787</string>
+    <string name="settings_token_label">Auth token</string>
+    <string name="settings_token_hint">Token generated on PC</string>
+    <string name="settings_characters">PC characters</string>
+    <string name="settings_characters_hint">Characters registered on PC are loaded when the connection test succeeds.</string>
+    <string name="settings_reasoning">Reasoning</string>
+    <string name="settings_reasoning_body">Lets the PC model think before replying. Turning it off replies faster.</string>
+    <string name="settings_voicevox">Speak with PC VOICEVOX</string>
+    <string name="settings_voicevox_body">Synthesizes replies with PC VOICEVOX and plays audio on this device.</string>
+    <string name="settings_tts">Device TTS fallback</string>
+    <string name="settings_tts_body">Uses Android system speech when PC VOICEVOX is disabled or unavailable.</string>
+
+    <string name="status_need_connection">Not configured. Open ⚙ and paste PC pairing info.</string>
+    <string name="status_connecting">Connecting to PC…</string>
+    <string name="status_connected">Connected to PC</string>
+    <string name="status_connected_detail">Connected (%1$d characters / VOICEVOX: %2$s)</string>
+    <string name="status_voicevox_yes">available</string>
+    <string name="status_voicevox_no">off or stopped</string>
+    <string name="status_sending">Generating on PC…</string>
+    <string name="status_thinking">Thinking on PC…</string>
+    <string name="status_synthesizing_voice">Synthesizing voice…</string>
+    <string name="status_voicevox_unavailable">VOICEVOX unavailable (text shown only).</string>
+    <string name="status_stopping">Stopping…</string>
+    <string name="status_stopped">Stopped.</string>
+    <string name="status_busy">Already answering.</string>
+    <string name="status_empty_reply">Empty reply. Check that the PC model is running.</string>
+    <string name="status_connect_failed">Could not connect to PC. Check PC app, LAN/VPN, and firewall.</string>
+    <string name="status_pairing_invalid">No valid pairing JSON found in clipboard.</string>
+
+    <string name="error_invalid_endpoint">Invalid endpoint format or disallowed plain HTTP host.</string>
+    <string name="error_unauthorized">Token mismatch. Copy the pairing token from PC again.</string>
+    <string name="error_voicevox_disabled">VOICEVOX remote access is disabled on PC.</string>
+    <string name="error_remote_busy">PC is answering another remote request. Please wait.</string>
+    <string name="error_bad_request">Request was rejected by PC.</string>
+    <string name="error_token_short">Token is too short. Enter the token generated on PC.</string>
+</resources>

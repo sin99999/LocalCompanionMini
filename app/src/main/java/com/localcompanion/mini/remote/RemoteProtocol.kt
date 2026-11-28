@@ -1,0 +1,141 @@
+package com.localcompanion.mini.remote
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class RemoteHealth(
+    val status: String,
+    val app: String,
+    val voicevoxAvailable: Boolean,
+    val allowVoicevox: Boolean,
+    val allowMemoryAndRag: Boolean,
+    val characterCount: Int,
+)
+
+data class RemoteCharacter(
+    val fileName: String,
+    val name: String,
+    val isDefault: Boolean,
+)
+
+sealed class RemoteStreamEvent {
+    data class Content(val text: String) : RemoteStreamEvent()
+    data class Thought(val text: String) : RemoteStreamEvent()
+    data class Error(val message: String) : RemoteStreamEvent()
+    data object Done : RemoteStreamEvent()
+}
+
+object RemoteProtocol {
+    fun buildChatBody(
+        message: String,
+        presetFileName: String?,
+        useReasoning: Boolean,
+    ): String {
+        val obj = JSONObject()
+        obj.put("message", message)
+        if (!presetFileName.isNullOrBlank()) {
+            obj.put("presetFileName", presetFileName)
+        }
+        obj.put("useReasoning", useReasoning)
+        return obj.toString()
+    }
+
+    fun buildTtsBody(text: String, speakerId: Int? = null): String {
+        val obj = JSONObject()
+        obj.put("text", text)
+        if (speakerId != null && speakerId >= 0) {
+            obj.put("speakerId", speakerId)
+        }
+        return obj.toString()
+    }
+
+    fun parseHealthJson(raw: String): RemoteHealth {
+        val obj = JSONObject(raw)
+        return RemoteHealth(
+            status = obj.optString("status", ""),
+            app = obj.optString("app", ""),
+            voicevoxAvailable = obj.optBoolean("voicevoxAvailable", false),
+            allowVoicevox = obj.optBoolean("allowVoicevox", false),
+            allowMemoryAndRag = obj.optBoolean("allowMemoryAndRag", false),
+            characterCount = obj.optInt("characterCount", 0),
+        )
+    }
+
+    fun parseCharactersJson(raw: String): List<RemoteCharacter> {
+        val obj = JSONObject(raw)
+        val arr = obj.optJSONArray("characters") ?: JSONArray()
+        return parseCharacterArray(arr)
+    }
+
+    fun serializeCharacters(list: List<RemoteCharacter>): String {
+        val arr = JSONArray()
+        for (c in list) {
+            val item = JSONObject()
+            item.put("fileName", c.fileName)
+            item.put("name", c.name)
+            item.put("isDefault", c.isDefault)
+            arr.put(item)
+        }
+        return arr.toString()
+    }
+
+    fun deserializeCharacters(raw: String): List<RemoteCharacter> {
+        if (raw.isBlank()) return emptyList()
+        return try {
+            parseCharacterArray(JSONArray(raw))
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun parseCharacterArray(arr: JSONArray): List<RemoteCharacter> {
+        val out = ArrayList<RemoteCharacter>(arr.length())
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val fileName = item.optString("fileName", "").trim()
+            val name = item.optString("name", "").trim()
+            if (fileName.isEmpty() || name.isEmpty()) continue
+            out.add(
+                RemoteCharacter(
+                    fileName = fileName,
+                    name = name,
+                    isDefault = item.optBoolean("isDefault", false),
+                ),
+            )
+        }
+        return out
+    }
+
+    fun parseErrorMessage(raw: String): String {
+        if (raw.isBlank()) return ""
+        return try {
+            JSONObject(raw).optString("error", "").trim()
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    fun parseSseDataLine(line: String): RemoteStreamEvent? {
+        if (!line.startsWith("data:")) return null
+        val payload = line.removePrefix("data:").trim()
+        if (payload.isEmpty()) return null
+        return try {
+            val obj = JSONObject(payload)
+            when (obj.optString("type", "")) {
+                "content" -> {
+                    val text = obj.optString("text", "")
+                    if (text.isEmpty()) null else RemoteStreamEvent.Content(text)
+                }
+                "thought" -> {
+                    val text = obj.optString("text", "")
+                    if (text.isEmpty()) null else RemoteStreamEvent.Thought(text)
+                }
+                "error" -> RemoteStreamEvent.Error(obj.optString("text", "Remote error"))
+                "done" -> RemoteStreamEvent.Done
+                else -> null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+}

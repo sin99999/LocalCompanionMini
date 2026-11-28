@@ -29,10 +29,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.localcompanion.mini.R
-import com.localcompanion.mini.chat.CharacterStore
-import com.localcompanion.mini.chat.ChatEngine
 import com.localcompanion.mini.chat.ChatStore
 import com.localcompanion.mini.chat.ConversationSummary
+import com.localcompanion.mini.remote.RemoteChatController
+import com.localcompanion.mini.remote.RemoteSettingsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,13 +53,13 @@ fun HistoryScreen(
 
     LaunchedEffect(refresh) {
         rows = withContext(Dispatchers.IO) {
-            val characterId = CharacterStore(context).activeId()
-            ChatStore(context).listConversations(characterId)
+            val characterKey = RemoteSettingsStore.activeCharacterKey(context)
+            ChatStore(context).use { it.listConversations(characterKey) }
         }
     }
 
     fun gated(block: () -> Unit) {
-        if (busy || ChatEngine.isBusy()) return
+        if (busy || RemoteChatController.isBusy()) return
         block()
     }
 
@@ -93,15 +93,17 @@ fun HistoryScreen(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clickable { gated {
-                                scope.launch {
-                                    withContext(Dispatchers.IO) {
-                                        val characterId = CharacterStore(context).activeId()
-                                        ChatStore(context).setActive(characterId, row.id)
+                            .clickable {
+                                gated {
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) {
+                                            val characterKey = RemoteSettingsStore.activeCharacterKey(context)
+                                            ChatStore(context).use { it.setActive(characterKey, row.id) }
+                                        }
+                                        onOpened()
                                     }
-                                    onOpened()
                                 }
-                            } }
+                            }
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -136,8 +138,8 @@ fun HistoryScreen(
                         gated {
                             scope.launch {
                                 withContext(Dispatchers.IO) {
-                                    val characterId = CharacterStore(context).activeId()
-                                    ChatStore(context).deleteConversation(characterId, deleting.id)
+                                    val characterKey = RemoteSettingsStore.activeCharacterKey(context)
+                                    ChatStore(context).use { it.deleteConversation(characterKey, deleting.id) }
                                 }
                                 pendingDelete = null
                                 refresh++

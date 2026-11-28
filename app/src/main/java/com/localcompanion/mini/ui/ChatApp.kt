@@ -1,13 +1,7 @@
 ﻿package com.localcompanion.mini.ui
 
-import android.Manifest
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,8 +17,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -47,16 +42,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import com.localcompanion.mini.R
-import com.localcompanion.mini.chat.CharacterStore
-import com.localcompanion.mini.chat.ChatEngine
 import com.localcompanion.mini.chat.ChatStore
-import com.localcompanion.mini.model.ModelCatalog
-import com.localcompanion.mini.model.WifiCheck
-import com.localcompanion.mini.service.GenerateService
-import com.localcompanion.mini.speech.SpeechReader
+import com.localcompanion.mini.remote.RemoteCallException
+import com.localcompanion.mini.remote.RemoteCharacter
+import com.localcompanion.mini.remote.RemoteChatController
+import com.localcompanion.mini.remote.RemoteHttpClient
+import com.localcompanion.mini.remote.RemoteSettingsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -70,117 +64,88 @@ fun ChatApp() {
     val lines by ChatBus.lines.collectAsState()
     val status by ChatBus.status.collectAsState()
     val busy by ChatBus.busy.collectAsState()
+
     var draft by remember { mutableStateOf("") }
-    var askWifi by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
-    var charName by remember { mutableStateOf(CharacterStore.DEFAULT_NAME) }
+    var showCharMenu by remember { mutableStateOf(false) }
+    var configured by remember { mutableStateOf(false) }
+    var charName by remember { mutableStateOf("AI") }
+    var characters by remember { mutableStateOf<List<RemoteCharacter>>(emptyList()) }
     val listState = rememberLazyListState()
-    val notifyLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { }
 
-    suspend fun seedActiveCharacter() {
+    suspend fun reloadActiveConversation() {
         withContext(Dispatchers.IO) {
-            val store = CharacterStore(context)
-            val active = store.active()
-            val chat = ChatStore(context)
-            val convId = chat.displayId(active.id)
-            val history = if (convId == null) {
-                emptyList()
-            } else {
-                chat.recent(convId, 40).map { ChatUiLine(it.role, it.content) }
+            val s = RemoteSettingsStore.load(context)
+            val history = ChatStore(context).use { chat ->
+                val convId = chat.displayId(s.selectedPresetFileName)
+                if (convId == null) {
+                    emptyList()
+                } else {
+                    chat.recent(convId, 60).map { ChatUiLine(it.role, it.content) }
+                }
             }
             withContext(Dispatchers.Main) {
-                charName = active.name
+                configured = s.isConfigured
+                charName = s.selectedCharacterName
+                characters = s.cachedCharacters
                 ChatBus.seed(history)
             }
         }
     }
 
-    LaunchedEffect(Unit) {
-        seedActiveCharacter()
-        val active = withContext(Dispatchers.IO) {
-            val catalog = ModelCatalog(context)
-            catalog.cleanupParts()
-            catalog.activeFile()
+    suspend fun refreshConnectionFromPc() {
+        val s = withContext(Dispatchers.IO) { RemoteSettingsStore.load(context) }
+        configured = s.isConfigured
+        if (!s.isConfigured) {
+            ChatBus.setStatus(context.getString(R.string.status_need_connection))
+            return
         }
-        if (active != null) {
-            ChatBus.setStatus(context.getString(R.string.status_ready))
-            withContext(Dispatchers.IO) {
-                if (!ChatEngine.tryLock()) return@withContext
-                try {
-                    ChatBus.setBusy(true)
-                    val err = ChatEngine.loadIfNeeded(context, active.absolutePath) {
-                        ChatBus.setStatus(it)
-                    }
-                    ChatBus.setStatus(
-                        if (err.isEmpty()) context.getString(R.string.status_ready) else err,
-                    )
-                } finally {
-                    ChatEngine.unlock()
-                    ChatBus.setBusy(false)
+        ChatBus.setStatus(context.getString(R.string.status_connecting))
+        withContext(Dispatchers.IO) {
+            try {
+                RemoteHttpClient.fetchHealth(s.endpoint, s.token)
+                val list = RemoteHttpClient.fetchCharacters(s.endpoint, s.token)
+                RemoteSettingsStore.saveCharacters(context, list)
+                val updated = RemoteSettingsStore.load(context)
+                withContext(Dispatchers.Main) {
+                    configured = updated.isConfigured
+                    charName = updated.selectedCharacterName
+                    characters = updated.cachedCharacters
+                    ChatBus.setStatus(context.getString(R.string.status_connected))
                 }
+            } catch (ex: RemoteCallException) {
+                ChatBus.setStatus(RemoteChatController.describeError(context, ex))
+            } catch (_: Exception) {
+                ChatBus.setStatus(context.getString(R.string.status_connect_failed))
             }
-        } else {
-            ChatBus.setStatus(context.getString(R.string.status_need_model))
         }
+        reloadActiveConversation()
     }
+
+    LaunchedEffect(Unit) {
+        reloadActiveConversation()
+        refreshConnectionFromPc()
+    }
+
     LaunchedEffect(lines.size, lines.lastOrNull()?.text?.length) {
         if (lines.isNotEmpty()) listState.animateScrollToItem(lines.lastIndex)
     }
 
-    fun ensureNotifyThen(block: () -> Unit) {
-        if (Build.VERSION.SDK_INT >= 33) {
-            val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-                PackageManager.PERMISSION_GRANTED
-            if (!ok) {
-                notifyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
-        block()
-    }
-
-    // Assumes the work lock is already held.
-    fun startLocked(action: String, text: String = "", uri: String = "") {
-        ChatBus.setBusy(true)
-        val i = Intent(context, GenerateService::class.java)
-            .putExtra(GenerateService.EXTRA_ACTION, action)
-            .putExtra(GenerateService.EXTRA_TEXT, text)
-            .putExtra(GenerateService.EXTRA_URI, uri)
-        try {
-            ContextCompat.startForegroundService(context, i)
-        } catch (t: Throwable) {
-            ChatEngine.unlock()
-            ChatBus.setBusy(false)
-            ChatBus.setStatus(t.javaClass.simpleName)
-        }
-    }
-
-    fun startService(action: String, text: String = "", uri: String = "") {
-        if (!ChatEngine.tryLock()) {
-            ChatBus.setStatus(context.getString(R.string.status_busy))
-            return
-        }
-        startLocked(action, text, uri)
-    }
-
     fun sendDraft() {
         val t = draft.trim()
-        if (t.isEmpty() || busy) return
+        if (t.isEmpty() || busy || RemoteChatController.isBusy()) return
         keyboard?.hide()
-        ensureNotifyThen {
-            draft = ""
-            startService(GenerateService.ACTION_CHAT, t)
-        }
+        draft = ""
+        RemoteChatController.send(context, t, scope)
     }
 
     fun startFreshChat() {
-        if (busy || ChatEngine.isBusy()) return
+        if (busy || RemoteChatController.isBusy()) return
         scope.launch {
             withContext(Dispatchers.IO) {
-                val characterId = CharacterStore(context).active().id
-                ChatStore(context).startFresh(characterId)
+                val charKey = RemoteSettingsStore.activeCharacterKey(context)
+                ChatStore(context).use { it.startFresh(charKey) }
             }
             ChatBus.seed(emptyList())
         }
@@ -193,45 +158,12 @@ fun ChatApp() {
 
     when {
         showSettings -> SettingsScreen(
-            onBack = { showSettings = false },
-            onDownload = {
-                if (busy) return@SettingsScreen
-                if (!WifiCheck.onWifi(context)) {
-                    ChatBus.setStatus(context.getString(R.string.status_wifi))
-                    return@SettingsScreen
-                }
-                askWifi = true
-            },
-            onImport = { uri: Uri ->
-                if (busy) return@SettingsScreen
+            onBack = {
                 showSettings = false
-                ensureNotifyThen {
-                    startService(GenerateService.ACTION_IMPORT, uri = uri.toString())
-                }
+                scope.launch { reloadActiveConversation() }
             },
-            onModelSelected = { name: String ->
-                showSettings = false
-                ensureNotifyThen {
-                    if (!ChatEngine.tryLock()) {
-                        ChatBus.setStatus(context.getString(R.string.status_busy))
-                    } else {
-                        // Write prefs only once the work lock is ours.
-                        ModelCatalog(context).setActive(name)
-                        startLocked(GenerateService.ACTION_RELOAD)
-                    }
-                }
-            },
-            onCharactersChanged = {
-                scope.launch { seedActiveCharacter() }
-            },
-            onNeedReload = {
-                ensureNotifyThen {
-                    if (!ChatEngine.tryLock()) {
-                        ChatBus.setStatus(context.getString(R.string.status_busy))
-                    } else {
-                        startLocked(GenerateService.ACTION_RELOAD)
-                    }
-                }
+            onConnectionUpdated = {
+                scope.launch { reloadActiveConversation() }
             },
             busy = busy,
         )
@@ -239,17 +171,44 @@ fun ChatApp() {
             onBack = { showHistory = false },
             onOpened = {
                 showHistory = false
-                scope.launch { seedActiveCharacter() }
+                scope.launch { reloadActiveConversation() }
             },
             onListChanged = {
-                scope.launch { seedActiveCharacter() }
+                scope.launch { reloadActiveConversation() }
             },
             busy = busy,
         )
         else -> Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(charName) },
+                    title = {
+                        Box {
+                            Text(
+                                text = if (characters.size > 1) "$charName ▾" else charName,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clickable(enabled = !busy && characters.size > 1) {
+                                    if (!RemoteChatController.isBusy()) showCharMenu = true
+                                },
+                            )
+                            DropdownMenu(
+                                expanded = showCharMenu,
+                                onDismissRequest = { showCharMenu = false },
+                            ) {
+                                characters.forEach { c ->
+                                    DropdownMenuItem(
+                                        text = { Text(c.name) },
+                                        onClick = {
+                                            showCharMenu = false
+                                            if (RemoteChatController.isBusy()) return@DropdownMenuItem
+                                            RemoteSettingsStore.selectCharacter(context, c)
+                                            scope.launch { reloadActiveConversation() }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    },
                     actions = {
                         TextButton(
                             onClick = { startFreshChat() },
@@ -259,7 +218,7 @@ fun ChatApp() {
                         }
                         TextButton(
                             onClick = {
-                                if (busy || ChatEngine.isBusy()) return@TextButton
+                                if (busy || RemoteChatController.isBusy()) return@TextButton
                                 showHistory = true
                             },
                             enabled = !busy,
@@ -281,11 +240,21 @@ fun ChatApp() {
                     .navigationBarsPadding()
                     .padding(horizontal = 12.dp),
             ) {
-                Text(
-                    status,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(vertical = 8.dp),
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        status,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!configured) {
+                        TextButton(onClick = { showSettings = true }) {
+                            Text(stringResource(R.string.action_open_settings))
+                        }
+                    }
+                }
                 LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
                     items(lines) { line ->
                         ChatBubble(line)
@@ -301,7 +270,7 @@ fun ChatApp() {
                         value = draft,
                         onValueChange = { if (!busy) draft = it },
                         modifier = Modifier.weight(1f),
-                        enabled = !busy,
+                        enabled = !busy && configured,
                         singleLine = false,
                         maxLines = 4,
                         placeholder = { Text(stringResource(R.string.hint_message)) },
@@ -310,40 +279,17 @@ fun ChatApp() {
                     )
                     Button(
                         onClick = { sendDraft() },
-                        enabled = !busy && draft.isNotBlank(),
+                        enabled = !busy && configured && draft.isNotBlank(),
                         modifier = Modifier.padding(start = 8.dp),
                     ) { Text(stringResource(R.string.action_send)) }
                     Button(
-                        onClick = {
-                            ChatBus.stopRequested = true
-                            ChatEngine.stop()
-                            SpeechReader.stop()
-                            ChatBus.setStatus(context.getString(R.string.status_stopping))
-                        },
+                        onClick = { RemoteChatController.stop(context) },
                         enabled = busy,
                         modifier = Modifier.padding(start = 8.dp),
                     ) { Text(stringResource(R.string.action_stop)) }
                 }
             }
         }
-    }
-
-    if (askWifi) {
-        AlertDialog(
-            onDismissRequest = { askWifi = false },
-            title = { Text(stringResource(R.string.wifi_title)) },
-            text = { Text(stringResource(R.string.wifi_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    askWifi = false
-                    showSettings = false
-                    ensureNotifyThen { startService(GenerateService.ACTION_DOWNLOAD) }
-                }) { Text(stringResource(R.string.action_ok)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { askWifi = false }) { Text(stringResource(R.string.action_cancel)) }
-            },
-        )
     }
 }
 

@@ -92,14 +92,24 @@ object RemoteProtocol {
         val out = ArrayList<RemoteCharacter>(arr.length())
         for (i in 0 until arr.length()) {
             val item = arr.optJSONObject(i) ?: continue
-            val fileName = item.optString("fileName", "").trim()
+            val raw = item.optString("fileName", "").trim()
+                .ifBlank { item.optString("presetFileName", "").trim() }
             val name = item.optString("name", "").trim()
-            if (fileName.isEmpty() || name.isEmpty()) continue
+            if (name.isEmpty()) continue
+            val isDefault = item.optBoolean("isDefault", false) ||
+                raw.isEmpty() ||
+                raw == RemoteEndpointPolicy.NONE_PRESET
+            val fileName = if (isDefault && (raw.isEmpty() || raw == RemoteEndpointPolicy.NONE_PRESET)) {
+                RemoteEndpointPolicy.NONE_PRESET
+            } else {
+                raw
+            }
+            if (fileName.isEmpty()) continue
             out.add(
                 RemoteCharacter(
                     fileName = fileName,
                     name = name,
-                    isDefault = item.optBoolean("isDefault", false),
+                    isDefault = isDefault,
                 ),
             )
         }

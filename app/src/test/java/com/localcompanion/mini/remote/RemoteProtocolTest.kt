@@ -27,6 +27,14 @@ class RemoteProtocolTest {
         assertEquals(2, chars.size)
         assertEquals("アカリ", chars[1].name)
 
+        val fromPc = RemoteProtocol.parseCharactersJson(
+            """{"characters":[{"presetFileName":"","fileName":"__none__","name":"AI","isDefault":true},{"presetFileName":"akari.json","name":"アカリ","isDefault":false}]}""",
+        )
+        assertEquals(2, fromPc.size)
+        assertEquals("__none__", fromPc[0].fileName)
+        assertEquals("akari.json", fromPc[1].fileName)
+        assertTrue(fromPc[0].isDefault)
+
         val roundtrip = RemoteProtocol.deserializeCharacters(RemoteProtocol.serializeCharacters(chars))
         assertEquals(chars, roundtrip)
 

@@ -17,7 +17,8 @@ class RemoteEndpointPolicyTest {
             "http://10.0.0.5:8787" to "http://10.0.0.5:8787",
             "http://172.16.0.2:8787" to "http://172.16.0.2:8787",
             "http://172.31.255.1:8787" to "http://172.31.255.1:8787",
-            "https://lc.example.com" to "https://lc.example.com",
+            "https://192.168.1.25:8787" to "https://192.168.1.25:8787",
+            "https://100.64.0.1:8787" to "https://100.64.0.1:8787",
         )
         for ((input, expected) in validInputs) {
             val res = RemoteEndpointPolicy.validateEndpoint(input)
@@ -38,6 +39,8 @@ class RemoteEndpointPolicyTest {
             "http://172.15.0.1:8787",
             "http://172.32.0.1:8787",
             "http://example.com:8787",
+            "https://lc.example.com",
+            "https://8.8.8.8:8787",
             "ftp://127.0.0.1:8787",
             "http://user:pass@127.0.0.1:8787",
             "http://127.0.0.1:8787/extra/path",

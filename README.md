@@ -36,7 +36,7 @@ Windows 向け [LocalCompanion](https://github.com/sin99999/LocalCompanion) の�
 
 - Android 8.0（API 26）以降を想定しています。開発時の確認端末は Pixel 8 Pro です（他機種は未確認です）。
 - 接続先となる Windows 版 LocalCompanion（スマートフォン連携機能つき）が同じ LAN または VPN（Tailscale など）で到達できる必要があります。
-- 平文 HTTP の接続先は、ループバック・CGNAT/VPN 帯・プライベート LAN の IPv4 アドレスだけに制限しています。
+- 接続先は http でも https でも、ループバック・CGNAT/VPN 帯・プライベート LAN の IPv4 アドレスだけに制限しています。
 
 [トップへ](#top)
 

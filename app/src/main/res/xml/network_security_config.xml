@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
     <!-- Tailscale (100.64/10) や自宅 LAN の PC へ HTTP 接続できるようにする。
-         平文 HTTP をプライベート / VPN / ループバック IPv4 のみに限定する制御は
-         アプリ側の RemoteEndpointPolicy で厳格に行う。 -->
+         接続先をプライベート / VPN / ループバック IPv4 のみに限定する制御は
+         アプリ側の RemoteEndpointPolicy で行う。http でも https でも同じ。 -->
     <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

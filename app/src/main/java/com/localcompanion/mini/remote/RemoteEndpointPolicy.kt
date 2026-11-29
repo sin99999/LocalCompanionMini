@@ -11,7 +11,7 @@ sealed class EndpointValidation {
         EMPTY,
         MALFORMED,
         UNSUPPORTED_SCHEME,
-        CLEARTEXT_PUBLIC_HOST_BLOCKED,
+        PUBLIC_HOST_BLOCKED,
         INVALID_PORT,
     }
 }
@@ -54,8 +54,8 @@ object RemoteEndpointPolicy {
             return EndpointValidation.Invalid(EndpointValidation.Reason.INVALID_PORT)
         }
 
-        if (scheme == "http" && !isAllowedPrivateOrVpnIpv4(host)) {
-            return EndpointValidation.Invalid(EndpointValidation.Reason.CLEARTEXT_PUBLIC_HOST_BLOCKED)
+        if (!isAllowedPrivateOrVpnIpv4(host)) {
+            return EndpointValidation.Invalid(EndpointValidation.Reason.PUBLIC_HOST_BLOCKED)
         }
 
         val path = uri.path?.trimEnd('/').orEmpty()
@@ -68,8 +68,8 @@ object RemoteEndpointPolicy {
     }
 
     /**
-     * 平文 HTTP の接続先として、ループバック・CGNAT/Tailscale・プライベート LAN の IPv4 のみ許可する。
-     * グローバル IP や外部ドメインへの平文トークン送信をアプリ側で防ぐ。
+     * 接続先として、ループバック・CGNAT/Tailscale・プライベート LAN の IPv4 のみ許可する。
+     * http でも https でも、家の外のホストへ認証を送らない。
      */
     fun isAllowedPrivateOrVpnIpv4(host: String): Boolean {
         val octets = parseIpv4Octets(host) ?: return false

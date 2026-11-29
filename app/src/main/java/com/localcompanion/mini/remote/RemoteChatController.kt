@@ -14,6 +14,11 @@ import java.net.HttpURLConnection
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
+internal fun textToKeepAfterRemoteTurn(reply: String): String? {
+    val trimmed = reply.trim()
+    return trimmed.ifEmpty { null }
+}
+
 /**
  * 遠隔チャット送信の実行ロックとストリーミング制御を担当する。
  * Compose の StateFlow 遅延に頼らず、AtomicBoolean の実体ロックで排他を守る。
@@ -78,10 +83,15 @@ object RemoteChatController {
             val store = ChatStore(appCtx)
             val reply = StringBuilder()
             var speech: RemoteSpeechQueue? = null
+            var convId: Long? = null
+            val charKey = settings.selectedPresetFileName
+            var streamError: String? = null
+            var failure: RemoteCallException? = null
+            var failed = false
             try {
-                val charKey = settings.selectedPresetFileName
-                val convId = store.activeOrCreate(charKey)
-                store.add(convId, charKey, "user", text)
+                val id = store.activeOrCreate(charKey)
+                convId = id
+                store.add(id, charKey, "user", text)
                 ChatBus.appendUser(text)
                 ChatBus.beginAssistant()
                 ChatBus.setStatus(appCtx.getString(R.string.status_sending))
@@ -90,7 +100,6 @@ object RemoteChatController {
                     activeSpeech.set(speech)
                 }
 
-                var streamError: String? = null
                 val useReasoning = ReasoningPref.isOn(appCtx)
 
                 RemoteHttpClient.streamChat(
@@ -118,35 +127,49 @@ object RemoteChatController {
                         }
                     },
                 )
-
-                val finalReply = reply.toString().trim()
-                if (finalReply.isNotEmpty()) {
-                    store.add(convId, charKey, "assistant", finalReply)
-                    ChatBus.setAssistantText(finalReply)
-                    ChatBus.setStatus(appCtx.getString(R.string.status_connected))
-                    speech?.offer(finalReply, flush = true)
-                    speech?.finish()
-                } else {
-                    speech?.cancel()
-                    ChatBus.finishAssistant()
-                    ChatBus.setStatus(
-                        streamError?.ifBlank { null }
-                            ?: appCtx.getString(R.string.status_empty_reply),
-                    )
-                }
             } catch (ex: RemoteCallException) {
-                finishSpeechAfterFailure(speech, reply)
-                ChatBus.finishAssistant()
-                ChatBus.setStatus(describeError(appCtx, ex))
+                failure = ex
+                failed = true
             } catch (_: Exception) {
-                finishSpeechAfterFailure(speech, reply)
-                ChatBus.finishAssistant()
-                if (stopFlag.get()) {
-                    ChatBus.setStatus(appCtx.getString(R.string.status_stopped))
-                } else {
-                    ChatBus.setStatus(appCtx.getString(R.string.status_connect_failed))
-                }
+                failed = true
             } finally {
+                val keep = textToKeepAfterRemoteTurn(reply.toString())
+                val id = convId
+                if (id != null && keep != null) {
+                    store.add(id, charKey, "assistant", keep)
+                    ChatBus.setAssistantText(keep)
+                } else {
+                    ChatBus.finishAssistant()
+                }
+
+                val stopped = stopFlag.get() || failure?.kind == RemoteErrorKind.CANCELLED
+                when {
+                    stopped -> {
+                        speech?.cancel()
+                        ChatBus.setStatus(appCtx.getString(R.string.status_stopped))
+                    }
+                    failure != null -> {
+                        finishSpeechAfterFailure(speech, reply)
+                        ChatBus.setStatus(describeError(appCtx, failure))
+                    }
+                    failed -> {
+                        speech?.cancel()
+                        ChatBus.setStatus(appCtx.getString(R.string.status_connect_failed))
+                    }
+                    keep == null -> {
+                        speech?.cancel()
+                        ChatBus.setStatus(
+                            streamError?.ifBlank { null }
+                                ?: appCtx.getString(R.string.status_empty_reply),
+                        )
+                    }
+                    else -> {
+                        speech?.offer(keep, flush = true)
+                        speech?.finish()
+                        ChatBus.setStatus(appCtx.getString(R.string.status_connected))
+                    }
+                }
+
                 activeConnection.set(null)
                 activeJob.set(null)
                 store.close()

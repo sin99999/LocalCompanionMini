@@ -45,6 +45,13 @@
     <string name="settings_reasoning_body">Lets the PC model think before replying. Turning it off replies faster.</string>
     <string name="settings_voicevox">Speak with PC VOICEVOX</string>
     <string name="settings_voicevox_body">Starts speaking each finished sentence with PC VOICEVOX while the reply is still being written, and plays it on this device.</string>
+    <string name="settings_speakers">Speaking voice</string>
+    <string name="settings_speakers_hint">These are the VOICEVOX voices installed on the PC. Choosing one also changes the PC voice. No other setting changes.</string>
+    <string name="settings_speakers_empty">No voices were found. Check that VOICEVOX is running on the PC.</string>
+    <string name="settings_speakers_need_connection">Connect to the PC before choosing a voice.</string>
+    <string name="settings_speaker_style">%1$s (%2$s)</string>
+    <string name="settings_speaker_saved">The voice was changed. The PC VOICEVOX voice is now the same.</string>
+    <string name="settings_speaker_unknown">That voice is not installed in the PC VOICEVOX.</string>
     <string name="settings_tts">Device TTS fallback</string>
     <string name="settings_tts_body">Uses Android system speech when PC VOICEVOX is disabled or unavailable.</string>
 

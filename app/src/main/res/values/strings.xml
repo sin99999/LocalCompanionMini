@@ -45,6 +45,13 @@
     <string name="settings_reasoning_body">返答の前に PC 側のモデルが考える時間を使います。オフの方が速く返ります。</string>
     <string name="settings_voicevox">PC の VOICEVOX で読み上げ</string>
     <string name="settings_voicevox_body">返答の文ができ次第、PC の VOICEVOX で音声を作り、この端末のスピーカーで順に再生します。</string>
+    <string name="settings_speakers">読み上げの話者</string>
+    <string name="settings_speakers_hint">パソコンに入っている VOICEVOX の話者です。選ぶと、パソコンの話者も同じものに替わります。話者以外の設定は変わりません。</string>
+    <string name="settings_speakers_empty">話者が見つかりません。パソコンで VOICEVOX が起動しているか確認してください。</string>
+    <string name="settings_speakers_need_connection">接続できてから、話者を選べます。</string>
+    <string name="settings_speaker_style">%1$s（%2$s）</string>
+    <string name="settings_speaker_saved">話者を替えました。パソコンの VOICEVOX も同じ話者になります。</string>
+    <string name="settings_speaker_unknown">その話者は、パソコンの VOICEVOX にありません。</string>
     <string name="settings_tts">端末の音声で読み上げ（予備）</string>
     <string name="settings_tts_body">PC の VOICEVOX がオフまたは使えないときに、Android 標準の音声で読み上げます。</string>
 

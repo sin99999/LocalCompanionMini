@@ -18,6 +18,17 @@ data class RemoteCharacter(
     val isDefault: Boolean,
 )
 
+data class RemoteVoicevoxSpeaker(
+    val id: Int,
+    val name: String,
+    val style: String,
+)
+
+data class RemoteVoicevoxSpeakers(
+    val speakerId: Int,
+    val speakers: List<RemoteVoicevoxSpeaker>,
+)
+
 sealed class RemoteStreamEvent {
     data class Content(val text: String) : RemoteStreamEvent()
     data class Thought(val text: String) : RemoteStreamEvent()
@@ -38,6 +49,31 @@ object RemoteProtocol {
         }
         obj.put("useReasoning", useReasoning)
         return obj.toString()
+    }
+
+    fun buildSpeakerBody(speakerId: Int): String {
+        return JSONObject().put("speakerId", speakerId).toString()
+    }
+
+    fun parseVoicevoxSpeakersJson(raw: String): RemoteVoicevoxSpeakers {
+        val obj = JSONObject(raw)
+        val arr = obj.optJSONArray("speakers") ?: JSONArray()
+        val list = ArrayList<RemoteVoicevoxSpeaker>(arr.length())
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            if (!item.has("id")) continue
+            val name = item.optString("name", "").trim()
+            if (name.isEmpty()) continue
+            list.add(
+                RemoteVoicevoxSpeaker(
+                    id = item.getInt("id"),
+                    name = name,
+                    style = item.optString("style", "").trim(),
+                ),
+            )
+        }
+        val current = if (obj.has("speakerId")) obj.getInt("speakerId") else -1
+        return RemoteVoicevoxSpeakers(current, list)
     }
 
     fun buildTtsBody(text: String, speakerId: Int? = null): String {

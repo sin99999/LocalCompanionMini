@@ -50,6 +50,22 @@ object RemoteHttpClient {
         return RemoteProtocol.parseCharactersJson(body)
     }
 
+    fun fetchVoicevoxSpeakers(endpoint: String, token: String): RemoteVoicevoxSpeakers {
+        val base = requireValidEndpoint(endpoint)
+        val body = getText("$base/api/remote/voicevox/speakers", token)
+        return RemoteProtocol.parseVoicevoxSpeakersJson(body)
+    }
+
+    fun setVoicevoxSpeaker(endpoint: String, token: String, speakerId: Int): RemoteVoicevoxSpeakers {
+        val base = requireValidEndpoint(endpoint)
+        val body = postText(
+            urlText = "$base/api/remote/voicevox/speaker",
+            token = token,
+            payload = RemoteProtocol.buildSpeakerBody(speakerId),
+        )
+        return RemoteProtocol.parseVoicevoxSpeakersJson(body)
+    }
+
     fun streamChat(
         endpoint: String,
         token: String,
@@ -128,6 +144,34 @@ object RemoteHttpClient {
                 throw mapHttpError(code, readBodyText(conn.errorStream))
             }
             return readBytesBounded(conn.inputStream, MAX_WAV_BYTES)
+        } catch (ex: RemoteCallException) {
+            throw ex
+        } catch (ex: IOException) {
+            throw RemoteCallException(RemoteErrorKind.NETWORK, 0, ex.message ?: "Network error")
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun postText(urlText: String, token: String, payload: String): String {
+        val conn = openConnection(
+            urlText = urlText,
+            method = "POST",
+            token = token,
+            readTimeoutMs = SHORT_READ_TIMEOUT_MS,
+            accept = "application/json",
+        )
+        try {
+            val bytes = payload.toByteArray(StandardCharsets.UTF_8)
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            conn.doOutput = true
+            conn.setFixedLengthStreamingMode(bytes.size)
+            conn.outputStream.use { it.write(bytes) }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                throw mapHttpError(code, readBodyText(conn.errorStream))
+            }
+            return readBodyText(conn.inputStream)
         } catch (ex: RemoteCallException) {
             throw ex
         } catch (ex: IOException) {

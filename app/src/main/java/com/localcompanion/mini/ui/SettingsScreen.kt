@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,13 +45,28 @@ import com.localcompanion.mini.remote.PairingParseResult
 import com.localcompanion.mini.remote.RemoteCallException
 import com.localcompanion.mini.remote.RemoteChatController
 import com.localcompanion.mini.remote.RemoteEndpointPolicy
+import com.localcompanion.mini.remote.RemoteErrorKind
 import com.localcompanion.mini.remote.RemoteHttpClient
 import com.localcompanion.mini.remote.RemoteSettingsStore
+import com.localcompanion.mini.remote.RemoteVoicevoxSpeaker
 import com.localcompanion.mini.speech.SpeechReader
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private fun speakerErrorText(context: Context, ex: RemoteCallException): String {
+    return when (ex.kind) {
+        RemoteErrorKind.BAD_REQUEST -> context.getString(R.string.settings_speaker_unknown)
+        RemoteErrorKind.FORBIDDEN -> context.getString(R.string.error_voicevox_disabled)
+        RemoteErrorKind.SERVER -> if (ex.statusCode == 503) {
+            context.getString(R.string.settings_speakers_empty)
+        } else {
+            RemoteChatController.describeError(context, ex)
+        }
+        else -> RemoteChatController.describeError(context, ex)
+    }
+}
 
 private fun pairingErrorText(context: Context, reason: String): String {
     val key = if (reason == "loopback") R.string.error_loopback else R.string.status_pairing_invalid
@@ -79,9 +95,84 @@ fun SettingsScreen(
     var characters by remember { mutableStateOf(initial.cachedCharacters) }
     var selectedPreset by remember { mutableStateOf(initial.selectedPresetFileName) }
     var voicevoxOn by remember { mutableStateOf(initial.voicevoxEnabled) }
+    var speakers by remember { mutableStateOf<List<RemoteVoicevoxSpeaker>>(emptyList()) }
+    var selectedSpeakerId by remember { mutableStateOf(-1) }
+    var speakersBusy by remember { mutableStateOf(false) }
+    var speakersLoaded by remember { mutableStateOf(false) }
+    var speakerStatus by remember { mutableStateOf("") }
     var deviceTtsOn by remember { mutableStateOf(SpeechReader.isEnabled(context)) }
     var reasoningOn by remember { mutableStateOf(ReasoningPref.isOn(context)) }
     var scanning by remember { mutableStateOf(false) }
+
+    fun loadSpeakers(rawEndpoint: String, rawToken: String) {
+        val ep = RemoteEndpointPolicy.validateEndpoint(rawEndpoint)
+        val cleanToken = rawToken.trim()
+        if (ep !is EndpointValidation.Valid ||
+            RemoteEndpointPolicy.isLoopbackEndpoint(ep.normalizedUrl) ||
+            cleanToken.length < RemoteEndpointPolicy.MIN_TOKEN_LENGTH
+        ) {
+            speakers = emptyList()
+            selectedSpeakerId = -1
+            speakersLoaded = false
+            speakerStatus = context.getString(R.string.settings_speakers_need_connection)
+            return
+        }
+        speakersBusy = true
+        scope.launch {
+            try {
+                val listed = withContext(Dispatchers.IO) {
+                    RemoteHttpClient.fetchVoicevoxSpeakers(ep.normalizedUrl, cleanToken)
+                }
+                speakers = listed.speakers
+                selectedSpeakerId = listed.speakerId
+                speakersLoaded = true
+                speakerStatus = if (listed.speakers.isEmpty()) {
+                    context.getString(R.string.settings_speakers_empty)
+                } else {
+                    ""
+                }
+            } catch (ex: RemoteCallException) {
+                speakers = emptyList()
+                speakerStatus = speakerErrorText(context, ex)
+            } catch (_: Exception) {
+                speakers = emptyList()
+                speakerStatus = context.getString(R.string.settings_speakers_empty)
+            } finally {
+                speakersBusy = false
+            }
+        }
+    }
+
+    fun selectSpeaker(rawEndpoint: String, rawToken: String, speakerId: Int) {
+        if (speakersBusy || busy || RemoteChatController.isBusy()) return
+        val ep = RemoteEndpointPolicy.validateEndpoint(rawEndpoint)
+        val cleanToken = rawToken.trim()
+        if (ep !is EndpointValidation.Valid || cleanToken.length < RemoteEndpointPolicy.MIN_TOKEN_LENGTH) {
+            speakerStatus = context.getString(R.string.settings_speakers_need_connection)
+            return
+        }
+        speakersBusy = true
+        scope.launch {
+            try {
+                val listed = withContext(Dispatchers.IO) {
+                    RemoteHttpClient.setVoicevoxSpeaker(ep.normalizedUrl, cleanToken, speakerId)
+                }
+                speakers = listed.speakers
+                selectedSpeakerId = listed.speakerId
+                speakerStatus = context.getString(R.string.settings_speaker_saved)
+            } catch (ex: RemoteCallException) {
+                speakerStatus = speakerErrorText(context, ex)
+            } catch (_: Exception) {
+                speakerStatus = context.getString(R.string.settings_speakers_empty)
+            } finally {
+                speakersBusy = false
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        loadSpeakers(initial.endpoint, initial.token)
+    }
 
     fun saveAndTest(rawEndpoint: String, rawToken: String) {
         if (testing || busy || RemoteChatController.isBusy()) return
@@ -127,6 +218,7 @@ fun SettingsScreen(
                 testStatus = context.getString(R.string.status_connected_detail, chars.size, vvLabel)
                 ChatBus.setStatus(context.getString(R.string.status_connected))
                 onConnectionUpdated()
+                loadSpeakers(ep.normalizedUrl, cleanToken)
             } catch (ex: RemoteCallException) {
                 testStatus = RemoteChatController.describeError(context, ex)
             } catch (_: Exception) {
@@ -352,6 +444,38 @@ fun SettingsScreen(
                         RemoteSettingsStore.setVoicevoxEnabled(context, it)
                     },
                 )
+            }
+            Text(
+                stringResource(R.string.settings_speakers),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            Text(
+                stringResource(R.string.settings_speakers_hint),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (speakerStatus.isNotEmpty()) {
+                Text(speakerStatus, style = MaterialTheme.typography.bodySmall)
+            }
+            if (speakersLoaded && speakers.isEmpty() && speakerStatus.isEmpty()) {
+                Text(
+                    stringResource(R.string.settings_speakers_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            speakers.forEach { speaker ->
+                val label = stringResource(R.string.settings_speaker_style, speaker.name, speaker.style)
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(
+                        selected = speaker.id == selectedSpeakerId,
+                        enabled = !speakersBusy && !busy && !testing,
+                        onClick = { selectSpeaker(endpointText, tokenText, speaker.id) },
+                    )
+                    Text(label, modifier = Modifier.weight(1f))
+                }
             }
 
             HorizontalDivider(Modifier.padding(vertical = 14.dp))

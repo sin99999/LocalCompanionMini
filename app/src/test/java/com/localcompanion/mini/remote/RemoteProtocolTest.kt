@@ -38,6 +38,15 @@ class RemoteProtocolTest {
         val roundtrip = RemoteProtocol.deserializeCharacters(RemoteProtocol.serializeCharacters(chars))
         assertEquals(chars, roundtrip)
 
+        val voices = RemoteProtocol.parseVoicevoxSpeakersJson(
+            """{"speakerId":3,"speakers":[{"id":3,"name":"ずんだもん","style":"ノーマル"},{"id":1,"name":"四国めたん","style":"あまあま"}]}""",
+        )
+        assertEquals(3, voices.speakerId)
+        assertEquals(2, voices.speakers.size)
+        assertEquals("四国めたん", voices.speakers[1].name)
+        assertEquals("あまあま", voices.speakers[1].style)
+        assertEquals("""{"speakerId":1}""", RemoteProtocol.buildSpeakerBody(1))
+
         assertEquals(
             RemoteStreamEvent.Content("こんにちは"),
             RemoteProtocol.parseSseDataLine("""data: {"type":"content","text":"こんにちは"}"""),

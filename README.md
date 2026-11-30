@@ -5,7 +5,14 @@
 <p align="center"><strong>Windows 版 LocalCompanion にスマートフォンから接続して会話できる、Android 向けの軽量クライアントです。</strong></p>
 
 <p align="center">
+  <a href="https://github.com/sin99999/LocalCompanionMini/actions/workflows/ci.yml"><img src="https://github.com/sin99999/LocalCompanionMini/actions/workflows/ci.yml/badge.svg" alt="Build and test"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/sin99999/LocalCompanion">Windows 版 LocalCompanion</a> ·
+  <a href="docs/Troubleshooting.md">トラブルシューティング</a> ·
+  <a href="CONTRIBUTING.md">開発への参加</a>
 </p>
 
 ## 使用技術一覧
@@ -38,7 +45,7 @@ Windows 向け [LocalCompanion](https://github.com/sin99999/LocalCompanion) の�
 - 接続先となる Windows 版 LocalCompanion で、スマートフォン連携をオンにしてください。はじめはオフです。
 - 家の中の同じネットワークだけで使うときは、Windows 版の待ち受けを、そのネットワークのアドレスにしてください。この場合、Tailscale は不要です。スマートフォンも、その同じネットワークへ接続してください。
 - 家の外からつなぐときは、パソコンとスマートフォンの両方に [Tailscale](https://tailscale.com/) をインストールし、同じアカウントでログインしてください。Windows 版の待ち受けは、`100.64` から始まる数字のアドレスにします。スマートフォン側でも Tailscale を接続したままにしてください。ホスト名では接続しません。Windows 版は、許可の画面ではいを押すと、そのアプリの TCP ポートだけを自宅のネットワークと Tailscale からの受信に通します。
-- 接続先は http でも https でも、`127.0.0.1`、`100.64.0.0/10`、プライベートネットワークの IPv4 だけです。`127.0.0.1` の接続情報は受け付けません。公開のインターネットアドレスへは鍵を送りません。
+- 接続先は http でも https でも、プライベートネットワークの IPv4 か、`100.64.0.0/10` だけです。`127.0.0.1` の接続情報は受け付けません。公開のインターネットアドレスへは鍵を送りません。
 
 [トップへ](#top)
 

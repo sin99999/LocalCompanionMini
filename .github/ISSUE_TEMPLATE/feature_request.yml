@@ -1,0 +1,21 @@
+name: 要望
+description: 足してほしい動き
+title: "[Request] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ペアリング鍵と接続情報の JSON は貼らないでください。
+  - type: textarea
+    id: want
+    attributes:
+      label: ほしいこと
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: それが要る場面
+    validations:
+      required: true

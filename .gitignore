@@ -20,6 +20,10 @@ keystore.properties
 .cursor/
 AGENTS.md
 .cursorrules
+ren.mdc
+ren-*.md
+ren-*.mdc
+cursor-ren-*
 dist/
 rag.db
 chat.db

@@ -41,6 +41,7 @@
     <string name="settings_font_preview">チャットはこの大きさで表示します。</string>
     <string name="settings_characters">PC のキャラクター</string>
     <string name="settings_characters_hint">接続テストに成功すると、PC に登録されているキャラクター一覧を取得します。</string>
+    <string name="settings_not_selected">未選択</string>
     <string name="settings_reasoning">推論</string>
     <string name="settings_reasoning_body">返答の前に PC 側のモデルが考える時間を使います。オフの方が速く返ります。</string>
     <string name="settings_voicevox">PC の VOICEVOX で読み上げ</string>

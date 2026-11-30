@@ -9,12 +9,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -54,6 +57,52 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NameDropdown(
+    selectedLabel: String,
+    placeholder: String,
+    enabled: Boolean,
+    options: List<String>,
+    onPick: (Int) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { if (enabled) expanded = it },
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+    ) {
+        OutlinedTextField(
+            value = selectedLabel,
+            onValueChange = {},
+            readOnly = true,
+            enabled = enabled,
+            singleLine = true,
+            placeholder = { Text(placeholder, maxLines = 1) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled)
+                .fillMaxWidth(),
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            options.forEachIndexed { index, label ->
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    enabled = enabled,
+                    onClick = {
+                        expanded = false
+                        onPick(index)
+                    },
+                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                )
+            }
+        }
+    }
+}
 
 private fun speakerErrorText(context: Context, ex: RemoteCallException): String {
     return when (ex.kind) {
@@ -385,23 +434,25 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
             )
-            characters.forEach { c ->
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = c.fileName == selectedPreset,
-                        enabled = !busy && !testing,
-                        onClick = {
-                            if (RemoteChatController.isBusy()) return@RadioButton
-                            RemoteSettingsStore.selectCharacter(context, c)
-                            selectedPreset = c.fileName
-                            onConnectionUpdated()
-                        },
-                    )
-                    Text(c.name, modifier = Modifier.weight(1f))
-                }
+            if (characters.isNotEmpty()) {
+                val selectedName = characters
+                    .firstOrNull { it.fileName == selectedPreset }
+                    ?.name
+                    .orEmpty()
+                NameDropdown(
+                    selectedLabel = selectedName,
+                    placeholder = stringResource(R.string.settings_not_selected),
+                    enabled = !busy && !testing,
+                    options = characters.map { it.name },
+                    onPick = { index ->
+                        val picked = characters[index]
+                        if (picked.fileName == selectedPreset) return@NameDropdown
+                        if (RemoteChatController.isBusy()) return@NameDropdown
+                        RemoteSettingsStore.selectCharacter(context, picked)
+                        selectedPreset = picked.fileName
+                        onConnectionUpdated()
+                    },
+                )
             }
 
             HorizontalDivider(Modifier.padding(vertical = 14.dp))
@@ -463,19 +514,22 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            speakers.forEach { speaker ->
-                val label = stringResource(R.string.settings_speaker_style, speaker.name, speaker.style)
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = speaker.id == selectedSpeakerId,
-                        enabled = !speakersBusy && !busy && !testing,
-                        onClick = { selectSpeaker(endpointText, tokenText, speaker.id) },
-                    )
-                    Text(label, modifier = Modifier.weight(1f))
+            if (speakers.isNotEmpty()) {
+                val speakerLabels = speakers.map {
+                    stringResource(R.string.settings_speaker_style, it.name, it.style)
                 }
+                val selectedIndex = speakers.indexOfFirst { it.id == selectedSpeakerId }
+                NameDropdown(
+                    selectedLabel = if (selectedIndex >= 0) speakerLabels[selectedIndex] else "",
+                    placeholder = stringResource(R.string.settings_not_selected),
+                    enabled = !speakersBusy && !busy && !testing,
+                    options = speakerLabels,
+                    onPick = { index ->
+                        val picked = speakers[index]
+                        if (picked.id == selectedSpeakerId) return@NameDropdown
+                        selectSpeaker(endpointText, tokenText, picked.id)
+                    },
+                )
             }
 
             HorizontalDivider(Modifier.padding(vertical = 14.dp))

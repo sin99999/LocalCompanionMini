@@ -41,6 +41,7 @@
     <string name="settings_font_preview">The chat is shown at this size.</string>
     <string name="settings_characters">PC characters</string>
     <string name="settings_characters_hint">Characters registered on PC are loaded when the connection test succeeds.</string>
+    <string name="settings_not_selected">Not selected</string>
     <string name="settings_reasoning">Reasoning</string>
     <string name="settings_reasoning_body">Lets the PC model think before replying. Turning it off replies faster.</string>
     <string name="settings_voicevox">Speak with PC VOICEVOX</string>

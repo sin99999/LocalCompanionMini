@@ -1,7 +1,19 @@
-﻿plugins {
+﻿import java.util.Properties
+
+plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+val releaseKeystorePropertiesFile = File(
+    System.getProperty("user.home"),
+    ".android/localcompanion-mini-release.properties",
+)
+val releaseKeystoreProperties = Properties()
+val hasReleaseKeystore = releaseKeystorePropertiesFile.isFile
+if (hasReleaseKeystore) {
+    releaseKeystorePropertiesFile.inputStream().use { releaseKeystoreProperties.load(it) }
 }
 
 android {
@@ -16,6 +28,17 @@ android {
         versionName = "0.3.7"
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = file(releaseKeystoreProperties.getProperty("storeFile"))
+                storePassword = releaseKeystoreProperties.getProperty("storePassword")
+                keyAlias = releaseKeystoreProperties.getProperty("keyAlias")
+                keyPassword = releaseKeystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -23,6 +46,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
@@ -37,6 +63,16 @@ android {
 
     buildFeatures {
         compose = true
+    }
+}
+
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    doFirst {
+        if (!hasReleaseKeystore) {
+            throw GradleException(
+                "公開用の署名がありません。ホームの .android/localcompanion-mini-release.properties を置いてから、もう一度実行してください。",
+            )
+        }
     }
 }
 

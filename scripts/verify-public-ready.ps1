@@ -63,6 +63,7 @@ foreach ($rel in $tracked) {
             if (-not [System.Net.IPAddress]::TryParse($ipText, [ref]$parsed)) { continue }
             if ($parsed.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork) { continue }
             if ($ipText -eq '127.0.0.1') { continue }
+            if (@('100.64.0.0', '192.168.0.0', '10.0.0.0', '172.16.0.0') -contains $ipText) { continue }
             Add-Issue "Hardcoded non-loopback IP ($ipText) found in $norm"
         }
     }

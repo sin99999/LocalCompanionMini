@@ -7,9 +7,11 @@
 <p align="center">
   <a href="https://github.com/sin99999/LocalCompanionMini/actions/workflows/ci.yml"><img src="https://github.com/sin99999/LocalCompanionMini/actions/workflows/ci.yml/badge.svg" alt="Build and test"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License"></a>
+  <a href="https://github.com/sin99999/LocalCompanionMini/releases"><img src="https://img.shields.io/github/v/release/sin99999/LocalCompanionMini?label=release" alt="Release"></a>
 </p>
 
 <p align="center">
+  <a href="https://github.com/sin99999/LocalCompanionMini/releases">ダウンロード（Releases）</a> ·
   <a href="https://github.com/sin99999/LocalCompanion">Windows 版 LocalCompanion</a> ·
   <a href="docs/Troubleshooting.md">トラブルシューティング</a> ·
   <a href="CONTRIBUTING.md">開発への参加</a>
@@ -49,6 +51,18 @@ Windows 向け [LocalCompanion](https://github.com/sin99999/LocalCompanion) の�
 
 [トップへ](#top)
 
+## インストール
+
+公開している APK は、[Releases](https://github.com/sin99999/LocalCompanionMini/releases) にあります。スマートフォンのブラウザで、`LocalCompanionMini-0.3.7.apk` をダウンロードしてください。ダウンロードが終わったら、ブラウザのダウンロード一覧から、その APK を開いてください。ファイルはダウンロードフォルダにも保存されます。
+
+初めて入れるときは、ブラウザからのインストールを許可する画面が出ます。許可したあと、もう一度その APK を開いてください。
+
+次の版も、同じ Releases から新しい APK をダウンロードして開くと、上書きして入れられます。
+
+この APK には、接続先もペアリング鍵も入っていません。接続先は、Windows 版 LocalCompanion で「表示」を押してから渡します。このアプリでは、「クリップボードから接続情報を貼り付け」か「QRを読み取る」を使います。
+
+[トップへ](#top)
+
 ## ソースから APK を作る
 
 Android SDK と JDK 17 がある PC で、次を実行します（NDK や CMake は不要です）。
@@ -57,7 +71,7 @@ Android SDK と JDK 17 がある PC で、次を実行します（NDK や CMake 
 gradlew.bat assembleDebug
 ```
 
-成果物は `app/build/outputs/apk/debug/app-debug.apk` です。ビルドが通ったことは、端末で遊べることではありません。
+成果物は `app/build/outputs/apk/debug/app-debug.apk` です。ビルドが通ったことは、端末で遊べることではありません。`assembleDebug` で作った APK と、Releases の APK は署名が違います。入れ替えには、一度削除が要ります。削除すると、端末内の接続情報も消えます。
 
 PC では `scripts/ship-debug.ps1` が公開前チェック・JVM 単体テスト・debug APK 作成を行い、`-PhoneName` または環境変数 `ANDROID_MTP_PHONE_NAME` を指定すると、つながっている端末のダウンロードフォルダへ時刻付きのファイル名でコピーします。
 

@@ -6,8 +6,11 @@ package com.localcompanion.mini.chat
  */
 object ChatBlocks {
     private val bulletLine = Regex("""^\s*[-*+]\s+(\S.*)$""")
+    private val dotBulletLine = Regex("""^\s*・\s*(.+)$""")
     private val numberLine = Regex("""^\s*[0-9０-９]+[.)．]\s*(\S.*)$""")
-    private val headingLine = Regex("""^\s*#{1,6}\s+(\S.*)$""")
+    private val headingLine = Regex("""^\s*#{1,6}\s*(\S.*)$""")
+    private val bracketHeading = Regex("""^\s*【([^】]+)】\s*$""")
+    private val kanjiLabel = Regex("""^\s*\p{IsHan}{1,6}\s*$""")
     private val quoteLine = Regex("""^\s*>\s?(.*)$""")
     private val ruleLine = Regex("""^\s*([-*_])\1{2,}\s*$""")
     private val separatorCell = Regex("""^:?-{2,}:?$""")
@@ -38,9 +41,9 @@ object ChatBlocks {
                 index = collected.next
                 continue
             }
-            if (bulletLine.matches(line)) {
-                val collected = collectWhile(lines, index) { bulletLine.matches(it) }
-                blocks.add(ChatBlock.BulletList(collected.lines.map { itemText(bulletLine, it) }))
+            if (bulletLine.matches(line) || dotBulletLine.matches(line)) {
+                val collected = collectWhile(lines, index) { bulletLine.matches(it) || dotBulletLine.matches(it) }
+                blocks.add(ChatBlock.BulletList(collected.lines.map { bulletItem(it) }))
                 index = collected.next
                 continue
             }
@@ -52,6 +55,16 @@ object ChatBlocks {
             }
             if (headingLine.matches(line)) {
                 blocks.add(ChatBlock.Heading(itemText(headingLine, line)))
+                index++
+                continue
+            }
+            if (bracketHeading.matches(line)) {
+                blocks.add(ChatBlock.Heading(itemText(bracketHeading, line)))
+                index++
+                continue
+            }
+            if (kanjiLabel.matches(line)) {
+                blocks.add(ChatBlock.Heading(line.trim()))
                 index++
                 continue
             }
@@ -114,7 +127,8 @@ object ChatBlocks {
         if (line.isBlank()) return false
         if (line.trimStart().startsWith("```")) return false
         if (isTableLine(line)) return false
-        if (bulletLine.matches(line)) return false
+        if (bulletLine.matches(line) || dotBulletLine.matches(line)) return false
+        if (bracketHeading.matches(line) || kanjiLabel.matches(line)) return false
         if (numberLine.matches(line)) return false
         if (headingLine.matches(line)) return false
         if (quoteLine.matches(line)) return false
@@ -144,6 +158,11 @@ object ChatBlocks {
         val raw = line.trim().trim('|').split('|').map { it.trim() }
         if (raw.all { it.isEmpty() }) return emptyList()
         return raw
+    }
+
+    private fun bulletItem(line: String): String {
+        dotBulletLine.matchEntire(line)?.let { return it.groupValues[1].trim() }
+        return itemText(bulletLine, line)
     }
 
     private fun itemText(pattern: Regex, line: String): String {

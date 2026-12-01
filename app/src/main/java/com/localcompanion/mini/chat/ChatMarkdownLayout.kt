@@ -6,14 +6,24 @@ package com.localcompanion.mini.chat
  */
 object ChatMarkdownLayout {
     private val mergedTableRows = Regex("\\|\\s*\\|")
+    private val brTag = Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE)
+    private val closeTag = Regex("""</[^>\n]+>""")
+    private val openLabel = Regex("""<([^\s>/!][^>\n]{0,16})>""")
+    private val beforeBracket = Regex("""(?<=\S)【""")
+    private val inlineDotItem = Regex("""(?<=\S)・(?=[A-ZＡ-Ｚ0-9])""")
     private val inlineBullet = Regex("(?<!\\*)\\*(?!\\*)(?=[^\\s*\\n【])")
-    private val inlineHeading = Regex("(?<!\\n)(#{1,6})(?=\\s+\\S)")
+    private val inlineHeading = Regex("(?<!\\n)(#{1,6})(?=\\s*\\S)")
     private val inlineDash = Regex("(?<!\\n)(?<![0-9])-\\s+(?=\\S)")
     private val extraBlankLines = Regex("\n{3,}")
 
     fun normalize(text: String?): String {
         if (text.isNullOrEmpty()) return ""
         var t = text.replace("\r\n", "\n").replace('\r', '\n')
+        t = brTag.replace(t, "\n")
+        t = closeTag.replace(t, "")
+        t = openLabel.replace(t, "\n$1\n")
+        t = beforeBracket.replace(t, "\n【")
+        t = inlineDotItem.replace(t, "\n・")
         if (t.count { it == '|' } >= 4) {
             t = mergedTableRows.replace(t, "|\n|")
         }

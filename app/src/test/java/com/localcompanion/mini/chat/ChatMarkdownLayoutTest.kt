@@ -65,6 +65,30 @@ class ChatMarkdownLayoutTest {
     }
 
     @Test
+    fun htmlBreaksAndMarks_becomeSections() {
+        val raw = "できるのだ。#### 2．予測不能カオス型<br>【テーマ：連想】<br>提示する。<魅力><br>**もう一つの世界**へ入る。<br>・A：じっくり考えたいとき<br>・B：爆発と発見"
+        val blocks = ChatBlocks.parse(raw)
+        val visible = blocks.joinToString("\n") { block ->
+            when (block) {
+                is ChatBlock.Prose -> block.text
+                is ChatBlock.Heading -> block.text
+                is ChatBlock.BulletList -> block.items.joinToString("\n")
+                else -> ""
+            }
+        }
+        assertFalse(visible.contains("####"))
+        assertFalse(visible.contains("<"))
+        assertFalse(visible.contains("br>"))
+        assertEquals("2．予測不能カオス型", (blocks[1] as ChatBlock.Heading).text)
+        assertEquals("テーマ：連想", blocks.filterIsInstance<ChatBlock.Heading>()[1].text)
+        assertTrue(blocks.filterIsInstance<ChatBlock.Heading>().any { it.text == "魅力" })
+        val items = blocks.filterIsInstance<ChatBlock.BulletList>().single().items
+        assertEquals(listOf("A：じっくり考えたいとき", "B：爆発と発見"), items)
+        val runs = ChatBlocks.inlineRuns(blocks.filterIsInstance<ChatBlock.Prose>().last().text)
+        assertTrue(runs.any { it.bold && it.text == "もう一つの世界" })
+    }
+
+    @Test
     fun headingAndQuote_dropTheMarks() {
         val blocks = ChatBlocks.parse("## 今日\n> 引用です\n本文です。")
         assertEquals("今日", (blocks[0] as ChatBlock.Heading).text)

@@ -46,7 +46,7 @@ fun ChatMessageBody(text: String, style: TextStyle, modifier: Modifier = Modifie
                 is ChatBlock.Heading -> InlineText(
                     block.text,
                     style.copy(fontWeight = FontWeight.SemiBold, fontSize = style.fontSize * 1.12f),
-                    Modifier.padding(top = 6.dp, bottom = 4.dp),
+                    Modifier.padding(top = 12.dp, bottom = 4.dp),
                 )
                 is ChatBlock.BulletList -> ItemList(block.items, numbered = false, style = style)
                 is ChatBlock.NumberList -> ItemList(block.items, numbered = true, style = style)

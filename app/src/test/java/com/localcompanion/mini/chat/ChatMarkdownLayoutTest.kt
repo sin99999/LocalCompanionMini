@@ -42,4 +42,33 @@ class ChatMarkdownLayoutTest {
         val once = ChatMarkdownLayout.normalize("まとめました。*お話し相手*情報の整理")
         assertEquals(once, ChatMarkdownLayout.normalize(once))
     }
+
+    @Test
+    fun blocks_hideMarkersAndStackTheTable() {
+        val blocks = ChatBlocks.parse("まとめました。*お話し相手*情報の整理")
+        val list = blocks.filterIsInstance<ChatBlock.BulletList>().single()
+        assertEquals(listOf("お話し相手", "情報の整理"), list.items)
+
+        val table = ChatBlocks.parse("表です！|機能名|レベル|場面||---|---|---||雑談|★|暇|")
+            .filterIsInstance<ChatBlock.Table>()
+            .single()
+        assertEquals(listOf("機能名", "レベル", "場面"), table.headers)
+        assertEquals(listOf(listOf("雑談", "★", "暇")), table.rows)
+
+        val runs = ChatBlocks.inlineRuns("これは**太字**と`コード`です。")
+        assertEquals("これは", runs[0].text)
+        assertTrue(runs[1].bold)
+        assertEquals("太字", runs[1].text)
+        assertTrue(runs[3].code)
+        assertEquals("コード", runs[3].text)
+        assertFalse(runs.joinToString("") { it.text }.contains("*"))
+    }
+
+    @Test
+    fun headingAndQuote_dropTheMarks() {
+        val blocks = ChatBlocks.parse("## 今日\n> 引用です\n本文です。")
+        assertEquals("今日", (blocks[0] as ChatBlock.Heading).text)
+        assertEquals(listOf("引用です"), (blocks[1] as ChatBlock.Quote).lines)
+        assertEquals("本文です。", (blocks[2] as ChatBlock.Prose).text)
+    }
 }

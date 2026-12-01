@@ -6,7 +6,7 @@ package com.localcompanion.mini.chat
  */
 object ChatBlocks {
     private val bulletLine = Regex("""^\s*[-*+]\s+(\S.*)$""")
-    private val dotBulletLine = Regex("""^\s*・\s*(.+)$""")
+    private val dotBulletLine = Regex("""^\s*[・･·•]\s*(.+)$""")
     private val numberLine = Regex("""^\s*[0-9０-９]+[.)．]\s*(\S.*)$""")
     private val headingLine = Regex("""^\s*#{1,6}\s*(\S.*)$""")
     private val bracketHeading = Regex("""^\s*【([^】]+)】\s*$""")
@@ -106,6 +106,10 @@ object ChatBlocks {
                     index = end + 2
                     continue
                 }
+            }
+            if (text[index] == '*' || text[index] == '#') {
+                index++
+                continue
             }
             if (text[index] == '`') {
                 val end = text.indexOf('`', index + 1)

@@ -89,6 +89,32 @@ class ChatMarkdownLayoutTest {
     }
 
     @Test
+    fun fullwidthMarksAndLooseStars_leaveTheWords() {
+        val raw = "前。＜魅力＞続く。＃＃＃ 3．体験型\n**\n【テーマ：対話】**\n本文。\n**究極の選択 ***どれ？\n・A：考える・B：進む"
+        val blocks = ChatBlocks.parse(raw)
+        val visible = blocks.joinToString("\n") { block ->
+            when (block) {
+                is ChatBlock.Prose -> ChatBlocks.inlineRuns(block.text).joinToString("") { it.text }
+                is ChatBlock.Heading -> ChatBlocks.inlineRuns(block.text).joinToString("") { it.text }
+                is ChatBlock.BulletList -> block.items.joinToString("\n")
+                else -> ""
+            }
+        }
+        assertFalse(visible.contains("#"))
+        assertFalse(visible.contains("*"))
+        assertFalse(visible.contains("<"))
+        assertFalse(visible.contains("＜"))
+        assertFalse(visible.contains("＃"))
+        assertFalse(visible.contains("＊"))
+        val headings = blocks.filterIsInstance<ChatBlock.Heading>().map { it.text }
+        assertEquals(listOf("魅力", "3．体験型", "テーマ：対話"), headings)
+        val items = blocks.filterIsInstance<ChatBlock.BulletList>().single().items
+        assertEquals(listOf("A：考える", "B：進む"), items)
+        assertTrue(visible.contains("究極の選択"))
+        assertTrue(visible.contains("どれ？"))
+    }
+
+    @Test
     fun headingAndQuote_dropTheMarks() {
         val blocks = ChatBlocks.parse("## 今日\n> 引用です\n本文です。")
         assertEquals("今日", (blocks[0] as ChatBlock.Heading).text)

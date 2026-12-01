@@ -6,11 +6,13 @@ package com.localcompanion.mini.chat
  */
 object ChatMarkdownLayout {
     private val mergedTableRows = Regex("\\|\\s*\\|")
-    private val brTag = Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE)
-    private val closeTag = Regex("""</[^>\n]+>""")
-    private val openLabel = Regex("""<([^\s>/!][^>\n]{0,16})>""")
+    private val brTag = Regex("""[<\uFF1C]br\s*/?[>\uFF1E]""", RegexOption.IGNORE_CASE)
+    private val closeTag = Regex("""[<\uFF1C]/[^>\n\uFF1E\u3009]+[>\uFF1E\u3009]""")
+    private val openLabel = Regex("""[<\uFF1C\u3008]([^\s>/!\uFF1E\u3009][^>\n\uFF1E\u3009]{0,16})[>\uFF1E\u3009]""")
     private val beforeBracket = Regex("""(?<=\S)【""")
-    private val inlineDotItem = Regex("""(?<=\S)・(?=[A-ZＡ-Ｚ0-9])""")
+    private val inlineDotItem = Regex("""(?<=\S)[・･·•](?=[A-ZＡ-Ｚ0-9])""")
+    private val markOnlyLine = Regex("""[*#]+""")
+    private val trailingMarksAfterBracket = Regex("""】\s*[*#]+\s*$""")
     private val inlineBullet = Regex("(?<!\\*)\\*(?!\\*)(?=[^\\s*\\n【])")
     private val inlineHeading = Regex("(?<!\\n)(#{1,6})(?=\\s*\\S)")
     private val inlineDash = Regex("(?<!\\n)(?<![0-9])-\\s+(?=\\S)")
@@ -19,6 +21,7 @@ object ChatMarkdownLayout {
     fun normalize(text: String?): String {
         if (text.isNullOrEmpty()) return ""
         var t = text.replace("\r\n", "\n").replace('\r', '\n')
+        t = t.replace('＃', '#').replace('＊', '*')
         t = brTag.replace(t, "\n")
         t = closeTag.replace(t, "")
         t = openLabel.replace(t, "\n$1\n")
@@ -31,8 +34,15 @@ object ChatMarkdownLayout {
         t = inlineHeading.replace(t, "\n$1")
         t = inlineBullet.replace(t, "\n* ")
         t = breakDashBullets(t)
+        t = t.split('\n').joinToString("\n") { tidyLine(it) }
         t = extraBlankLines.replace(t, "\n\n")
         return t.trim()
+    }
+
+    private fun tidyLine(line: String): String {
+        val trimmed = line.trim()
+        if (trimmed.isEmpty() || markOnlyLine.matches(trimmed)) return ""
+        return trailingMarksAfterBracket.replace(line, "】")
     }
 
     private fun breakBeforeInlineTable(text: String): String {

@@ -149,6 +149,27 @@ class ChatMarkdownLayoutTest {
     }
 
     @Test
+    fun photoChoices_splitEvenWithEmojiParenAndColon() {
+        val raw = "今日はどの知識を探求したいかな？--\n" +
+            "🔍 【今日の選択肢】A. 深層解析🔬:枝豆の成分について掘り下げてみよう！📚（知的好奇心バースト）B. 架空の世界創造🌍:「もし〜だったら？」という設定で遊ぶ？（カオス/クリエイティブモード）C. 短文での論理対決⚔:軽快な心理戦で頭をリフレッシュ？（コンパクトモード）"
+        val blocks = ChatBlocks.parse(raw)
+        val choices = blocks.filterIsInstance<ChatBlock.ChoiceList>().single().items
+        assertEquals(listOf("A.", "B.", "C."), choices.map { it.marker })
+        assertTrue(choices[0].text.startsWith("深層解析"))
+        assertTrue(choices[1].text.startsWith("架空の世界創造"))
+        assertTrue(choices[2].text.startsWith("短文での論理対決"))
+        assertTrue(blocks.any { it is ChatBlock.Rule })
+        val prose = blocks.filterIsInstance<ChatBlock.Prose>().joinToString("") { it.text }
+        assertFalse(prose.contains("--"))
+        val ruled = ChatBlocks.parse("前の文──続きの文")
+        assertTrue(ruled.any { it is ChatBlock.Rule })
+        val ruledProse = ruled.filterIsInstance<ChatBlock.Prose>().joinToString("") { it.text }
+        assertFalse(ruledProse.contains("─"))
+        assertTrue(ruledProse.contains("前の文"))
+        assertTrue(ruledProse.contains("続きの文"))
+    }
+
+    @Test
     fun abbreviationAndDecimal_stayInTheSentence() {
         val blocks = ChatBlocks.parse("略称はU.S.A.です。約1.5倍だよ。")
         val prose = blocks.filterIsInstance<ChatBlock.Prose>().single()

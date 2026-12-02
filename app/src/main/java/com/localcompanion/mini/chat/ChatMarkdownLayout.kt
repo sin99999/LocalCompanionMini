@@ -21,8 +21,10 @@ object ChatMarkdownLayout {
     private val beforeBracket = Regex("""(?<=\S)【""")
     private val afterBracket = Regex("""】(?=\S)""")
     private val inlineDotItem = Regex("""(?<=\S)[・･·•](?=[A-ZＡ-Ｚ0-9])""")
-    private val leadingRule = Regex("""^(-{3,}|_{3,})(?=\S)""")
-    private val inlineRule = Regex("""(?<=[^\s|#])[ \t\u3000]*(-{3,}|_{3,})(?=\s*\S)""")
+    private val ruleRun = """(?:-{2,}|_{3,}|[─―—–‒]{1,})"""
+    private val pureRule = Regex("""^$ruleRun$""")
+    private val leadingRule = Regex("""^$ruleRun(?=\S)""")
+    private val inlineRule = Regex("""(?<=[^\s|#])[ \t\u3000]*$ruleRun(?=\s*(?:\S|\z))""")
     private val inlineChoice = Regex(
         """(?<=\S)(?<![#・･·•*.．A-Za-z\uFF21-\uFF3A])[ \t\u3000]*($CHOICE_MARK)""",
     )
@@ -65,8 +67,9 @@ object ChatMarkdownLayout {
 
     private fun breakInlineRules(text: String): String {
         return mapPlainLines(text) { line ->
-            val lead = leadingRule.replace(line) { it.value + "\n" }
-            inlineRule.replace(lead) { "\n" + it.groupValues[1] + "\n" }
+            if (pureRule.matches(line.trim())) return@mapPlainLines "---"
+            val lead = leadingRule.replace(line) { "---\n" }
+            inlineRule.replace(lead) { "\n---\n" }
         }
     }
 

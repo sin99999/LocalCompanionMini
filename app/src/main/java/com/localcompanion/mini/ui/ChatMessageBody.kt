@@ -81,7 +81,10 @@ private fun ItemList(items: List<String>, numbered: Boolean, style: TextStyle) {
 @Composable
 private fun ChoiceBlock(items: List<ChoiceItem>, style: TextStyle) {
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-        items.forEach { item ->
+        items.forEachIndexed { index, item ->
+            if (index > 0) {
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            }
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                 Text(
                     text = item.marker,

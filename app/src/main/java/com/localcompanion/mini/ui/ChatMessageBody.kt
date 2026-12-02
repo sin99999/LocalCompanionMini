@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +28,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.localcompanion.mini.chat.ChatBlock
 import com.localcompanion.mini.chat.ChatBlocks
+import com.localcompanion.mini.chat.ChoiceItem
 
 @Composable
 fun ChatMessageBody(text: String, style: TextStyle, modifier: Modifier = Modifier) {
@@ -49,6 +51,7 @@ fun ChatMessageBody(text: String, style: TextStyle, modifier: Modifier = Modifie
                     Modifier.padding(top = 12.dp, bottom = 4.dp),
                 )
                 is ChatBlock.BulletList -> ItemList(block.items, numbered = false, style = style)
+                is ChatBlock.ChoiceList -> ChoiceBlock(block.items, style)
                 is ChatBlock.NumberList -> ItemList(block.items, numbered = true, style = style)
                 is ChatBlock.Table -> TableBlock(block, style)
                 is ChatBlock.Code -> CodeBlock(block.text, style)
@@ -70,6 +73,22 @@ private fun ItemList(items: List<String>, numbered: Boolean, style: TextStyle) {
                     modifier = Modifier.width(if (numbered) 28.dp else 18.dp),
                 )
                 InlineText(item, style, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChoiceBlock(items: List<ChoiceItem>, style: TextStyle) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        items.forEach { item ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                Text(
+                    text = item.marker,
+                    style = style,
+                    modifier = Modifier.widthIn(min = 28.dp).padding(end = 6.dp),
+                )
+                InlineText(item.text, style, Modifier.weight(1f))
             }
         }
     }

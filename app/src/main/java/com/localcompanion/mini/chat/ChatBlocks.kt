@@ -47,6 +47,12 @@ object ChatBlocks {
                 index = collected.next
                 continue
             }
+            if (ChatMarkdownLayout.choiceParts(line) != null) {
+                val collected = collectWhile(lines, index) { ChatMarkdownLayout.choiceParts(it) != null }
+                blocks.add(ChatBlock.ChoiceList(collected.lines.map { choiceItem(it) }))
+                index = collected.next
+                continue
+            }
             if (numberLine.matches(line)) {
                 val collected = collectWhile(lines, index) { numberLine.matches(it) }
                 blocks.add(ChatBlock.NumberList(collected.lines.map { itemText(numberLine, it) }))
@@ -132,6 +138,7 @@ object ChatBlocks {
         if (line.trimStart().startsWith("```")) return false
         if (isTableLine(line)) return false
         if (bulletLine.matches(line) || dotBulletLine.matches(line)) return false
+        if (ChatMarkdownLayout.choiceParts(line) != null) return false
         if (bracketHeading.matches(line) || kanjiLabel.matches(line)) return false
         if (numberLine.matches(line)) return false
         if (headingLine.matches(line)) return false
@@ -162,6 +169,11 @@ object ChatBlocks {
         val raw = line.trim().trim('|').split('|').map { it.trim() }
         if (raw.all { it.isEmpty() }) return emptyList()
         return raw
+    }
+
+    private fun choiceItem(line: String): ChoiceItem {
+        val parts = ChatMarkdownLayout.choiceParts(line) ?: return ChoiceItem("", line.trim())
+        return ChoiceItem(parts.first, parts.second)
     }
 
     private fun bulletItem(line: String): String {
@@ -201,11 +213,14 @@ sealed class ChatBlock {
     data class Prose(val text: String) : ChatBlock()
     data class Heading(val text: String) : ChatBlock()
     data class BulletList(val items: List<String>) : ChatBlock()
+    data class ChoiceList(val items: List<ChoiceItem>) : ChatBlock()
     data class NumberList(val items: List<String>) : ChatBlock()
     data class Table(val headers: List<String>, val rows: List<List<String>>) : ChatBlock()
     data class Code(val text: String) : ChatBlock()
     data class Quote(val lines: List<String>) : ChatBlock()
     data object Rule : ChatBlock()
 }
+
+data class ChoiceItem(val marker: String, val text: String)
 
 data class TextRun(val text: String, val bold: Boolean, val code: Boolean)

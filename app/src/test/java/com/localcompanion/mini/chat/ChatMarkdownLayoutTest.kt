@@ -115,6 +115,48 @@ class ChatMarkdownLayoutTest {
     }
 
     @Test
+    fun letterChoices_eachStartOnTheirOwnLine() {
+        val raw = "案内。【今日の選択肢】A. 深掘り B. 創作 C. 短文---教えて。"
+        val once = ChatMarkdownLayout.normalize(raw)
+        assertEquals(once, ChatMarkdownLayout.normalize(once))
+        val blocks = ChatBlocks.parse(raw)
+        assertEquals("案内。", (blocks[0] as ChatBlock.Prose).text)
+        assertEquals("今日の選択肢", (blocks[1] as ChatBlock.Heading).text)
+        val choices = blocks[2] as ChatBlock.ChoiceList
+        assertEquals(listOf("A.", "B.", "C."), choices.items.map { it.marker })
+        assertEquals(listOf("深掘り", "創作", "短文"), choices.items.map { it.text })
+        assertTrue(blocks[3] is ChatBlock.Rule)
+        assertEquals("教えて。", (blocks[4] as ChatBlock.Prose).text)
+    }
+
+    @Test
+    fun numberedGreekAndCircledChoices_keepTheMarker() {
+        val raw = "手順。1. 朝 2. 昼 3. 夜。倍率は1.5倍。α. 赤 β. 青 γ. 緑。①先②後（A）左（B）右。Ⅰ. 春 Ⅱ. 夏"
+        val items = ChatBlocks.parse(raw).filterIsInstance<ChatBlock.ChoiceList>().single().items
+        assertEquals(
+            listOf("1.", "2.", "3.", "α.", "β.", "γ.", "①", "②", "（A）", "（B）", "Ⅰ.", "Ⅱ."),
+            items.map { it.marker },
+        )
+        assertEquals(listOf("朝", "昼"), items.take(2).map { it.text })
+        assertTrue(items[2].text.contains("1.5倍"))
+        assertEquals(listOf("赤", "青", "緑。"), items.slice(3..5).map { it.text })
+        assertEquals(listOf("先", "後", "左", "右。"), items.slice(6..9).map { it.text })
+        assertEquals(listOf("春", "夏"), items.takeLast(2).map { it.text })
+        val paren = ChatBlocks.parse("1) 朝 2) 昼").filterIsInstance<ChatBlock.ChoiceList>().single()
+        assertEquals(listOf("1)", "2)"), paren.items.map { it.marker })
+        val wide = ChatBlocks.parse("１．朝 ２．昼").filterIsInstance<ChatBlock.ChoiceList>().single()
+        assertEquals(listOf("１．", "２．"), wide.items.map { it.marker })
+    }
+
+    @Test
+    fun abbreviationAndDecimal_stayInTheSentence() {
+        val blocks = ChatBlocks.parse("略称はU.S.A.です。約1.5倍だよ。")
+        val prose = blocks.filterIsInstance<ChatBlock.Prose>().single()
+        assertEquals("略称はU.S.A.です。約1.5倍だよ。", prose.text)
+        assertTrue(blocks.none { it is ChatBlock.ChoiceList })
+    }
+
+    @Test
     fun headingAndQuote_dropTheMarks() {
         val blocks = ChatBlocks.parse("## 今日\n> 引用です\n本文です。")
         assertEquals("今日", (blocks[0] as ChatBlock.Heading).text)

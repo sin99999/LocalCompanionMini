@@ -56,9 +56,10 @@ object RemoteChatController {
         }
     }
 
-    fun send(context: Context, userText: String, scope: CoroutineScope) {
+    fun send(context: Context, userText: String, scope: CoroutineScope, imageBase64: String? = null) {
         val text = userText.trim()
-        if (text.isEmpty()) return
+        val image = imageBase64?.trim().orEmpty()
+        if (text.isEmpty() && image.isEmpty()) return
 
         val appCtx = context.applicationContext
         val settings = RemoteSettingsStore.load(appCtx)
@@ -91,8 +92,13 @@ object RemoteChatController {
             try {
                 val id = store.activeOrCreate(charKey)
                 convId = id
-                store.add(id, charKey, "user", text)
-                ChatBus.appendUser(text)
+                val shown = when {
+                    text.isNotEmpty() && image.isNotEmpty() -> "$text\n${appCtx.getString(R.string.history_image_only)}"
+                    text.isNotEmpty() -> text
+                    else -> appCtx.getString(R.string.history_image_only)
+                }
+                store.add(id, charKey, "user", shown)
+                ChatBus.appendUser(shown)
                 ChatBus.beginAssistant()
                 ChatBus.setStatus(appCtx.getString(R.string.status_sending))
                 if (settings.voicevoxEnabled || SpeechReader.isEnabled(appCtx)) {
@@ -108,6 +114,7 @@ object RemoteChatController {
                     message = text,
                     presetFileName = charKey,
                     useReasoning = useReasoning,
+                    imageBase64 = image.ifEmpty { null },
                     shouldStop = { stopFlag.get() },
                     onConnectionOpened = { conn -> activeConnection.set(conn) },
                     onEvent = { ev ->

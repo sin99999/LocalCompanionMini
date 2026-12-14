@@ -1,10 +1,11 @@
-﻿package com.localcompanion.mini.ui
+package com.localcompanion.mini.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
 import android.speech.SpeechRecognizer
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.clickable
@@ -54,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.localcompanion.mini.R
 import com.localcompanion.mini.chat.ChatFontPref
+import com.localcompanion.mini.chat.ChatImagePrep
 import com.localcompanion.mini.chat.ChatStore
 import com.localcompanion.mini.remote.RemoteAudioPlayer
 import com.localcompanion.mini.remote.RemoteCallException
@@ -81,6 +83,7 @@ fun ChatApp() {
     val busy by ChatBus.busy.collectAsState()
 
     var draft by remember { mutableStateOf("") }
+    var pendingImage by remember { mutableStateOf<String?>(null) }
     var listening by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
@@ -95,6 +98,18 @@ fun ChatApp() {
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) micActions.begin()
         else ChatBus.setStatus(context.getString(R.string.status_mic_denied))
+    }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val encoded = withContext(Dispatchers.IO) { ChatImagePrep.jpegBase64(context, uri) }
+            if (encoded == null) {
+                ChatBus.setStatus(context.getString(R.string.status_image_failed))
+                return@launch
+            }
+            pendingImage = encoded
+            ChatBus.setStatus(context.getString(R.string.status_image_ready))
+        }
     }
 
     suspend fun reloadActiveConversation() {
@@ -226,10 +241,17 @@ fun ChatApp() {
             listening = false
         }
         val t = draft.trim()
-        if (t.isEmpty() || busy || RemoteChatController.isBusy()) return
+        val image = pendingImage
+        if ((t.isEmpty() && image.isNullOrBlank()) || busy || RemoteChatController.isBusy()) return
         keyboard?.hide()
         draft = ""
-        RemoteChatController.send(context, t, scope)
+        pendingImage = null
+        RemoteChatController.send(context, t, scope, image)
+    }
+
+    fun pickPhoto() {
+        if (busy || listening || RemoteChatController.isBusy()) return
+        photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
 
     fun startFreshChat() {
@@ -368,6 +390,20 @@ fun ChatApp() {
                             ),
                         )
                     }
+                    TextButton(
+                        onClick = { pickPhoto() },
+                        enabled = !busy && configured && !listening,
+                    ) {
+                        Text(stringResource(R.string.action_attach_image))
+                    }
+                    if (!pendingImage.isNullOrBlank()) {
+                        TextButton(
+                            onClick = { pendingImage = null },
+                            enabled = !busy && configured,
+                        ) {
+                            Text(stringResource(R.string.action_clear_image))
+                        }
+                    }
                     OutlinedTextField(
                         value = draft,
                         onValueChange = { if (!busy && !listening) draft = it },
@@ -388,7 +424,7 @@ fun ChatApp() {
                     )
                     Button(
                         onClick = { sendDraft() },
-                        enabled = !busy && configured && draft.isNotBlank(),
+                        enabled = !busy && configured && (draft.isNotBlank() || !pendingImage.isNullOrBlank()),
                         modifier = Modifier.padding(start = 8.dp),
                     ) { Text(stringResource(R.string.action_send)) }
                     Button(

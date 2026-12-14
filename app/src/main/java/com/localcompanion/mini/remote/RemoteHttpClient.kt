@@ -73,6 +73,7 @@ object RemoteHttpClient {
         presetFileName: String?,
         useReasoning: Boolean,
         shouldStop: () -> Boolean,
+        imageBase64: String? = null,
         onConnectionOpened: (HttpURLConnection) -> Unit,
         onEvent: (RemoteStreamEvent) -> Unit,
     ) {
@@ -87,7 +88,7 @@ object RemoteHttpClient {
         onConnectionOpened(conn)
 
         try {
-            val payload = RemoteProtocol.buildChatBody(message, presetFileName, useReasoning)
+            val payload = RemoteProtocol.buildChatBody(message, presetFileName, useReasoning, imageBase64)
                 .toByteArray(StandardCharsets.UTF_8)
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             conn.doOutput = true

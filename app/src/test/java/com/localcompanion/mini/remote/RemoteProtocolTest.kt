@@ -46,6 +46,18 @@ class RemoteProtocolTest {
         assertEquals("四国めたん", voices.speakers[1].name)
         assertEquals("あまあま", voices.speakers[1].style)
         assertEquals("""{"speakerId":1}""", RemoteProtocol.buildSpeakerBody(1))
+        val oldHealth = RemoteProtocol.parseHealthJson(
+            """{"status":"ok","app":"LocalCompanion","voicevoxAvailable":true,"allowVoicevox":true,"allowMemoryAndRag":false,"characterCount":3}""",
+        )
+        assertTrue(oldHealth.imageAttachEnabled)
+        val visionHealth = RemoteProtocol.parseHealthJson(
+            """{"status":"ok","app":"LocalCompanion","voicevoxAvailable":true,"allowVoicevox":true,"allowMemoryAndRag":false,"characterCount":3,"imageAttachEnabled":false}""",
+        )
+        assertEquals(false, visionHealth.imageAttachEnabled)
+        val chatJson = RemoteProtocol.buildChatBody("見て", "akari.json", false, "abc123")
+        assertTrue(chatJson.contains("\"imageBase64\":\"abc123\""))
+        val textOnly = RemoteProtocol.buildChatBody("見て", "akari.json", false)
+        assertTrue(!textOnly.contains("imageBase64"))
 
         assertEquals(
             RemoteStreamEvent.Content("こんにちは"),

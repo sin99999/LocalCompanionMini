@@ -10,6 +10,7 @@ data class RemoteHealth(
     val allowVoicevox: Boolean,
     val allowMemoryAndRag: Boolean,
     val characterCount: Int,
+    val imageAttachEnabled: Boolean = true,
 )
 
 data class RemoteCharacter(
@@ -41,6 +42,7 @@ object RemoteProtocol {
         message: String,
         presetFileName: String?,
         useReasoning: Boolean,
+        imageBase64: String? = null,
     ): String {
         val obj = JSONObject()
         obj.put("message", message)
@@ -48,6 +50,9 @@ object RemoteProtocol {
             obj.put("presetFileName", presetFileName)
         }
         obj.put("useReasoning", useReasoning)
+        if (!imageBase64.isNullOrBlank()) {
+            obj.put("imageBase64", imageBase64)
+        }
         return obj.toString()
     }
 
@@ -94,6 +99,7 @@ object RemoteProtocol {
             allowVoicevox = obj.optBoolean("allowVoicevox", false),
             allowMemoryAndRag = obj.optBoolean("allowMemoryAndRag", false),
             characterCount = obj.optInt("characterCount", 0),
+            imageAttachEnabled = if (obj.has("imageAttachEnabled")) obj.optBoolean("imageAttachEnabled", true) else true,
         )
     }
 

@@ -30,6 +30,10 @@ data class RemoteVoicevoxSpeakers(
     val speakers: List<RemoteVoicevoxSpeaker>,
 )
 
+data class RemoteCharacterGrow(
+    val enabled: Boolean,
+)
+
 sealed class RemoteStreamEvent {
     data class Content(val text: String) : RemoteStreamEvent()
     data class Thought(val text: String) : RemoteStreamEvent()
@@ -58,6 +62,15 @@ object RemoteProtocol {
 
     fun buildSpeakerBody(speakerId: Int): String {
         return JSONObject().put("speakerId", speakerId).toString()
+    }
+
+    fun buildCharacterGrowBody(enabled: Boolean): String {
+        return JSONObject().put("enabled", enabled).toString()
+    }
+
+    fun parseCharacterGrowJson(raw: String): RemoteCharacterGrow {
+        val obj = JSONObject(raw)
+        return RemoteCharacterGrow(enabled = obj.optBoolean("enabled", false))
     }
 
     fun parseVoicevoxSpeakersJson(raw: String): RemoteVoicevoxSpeakers {

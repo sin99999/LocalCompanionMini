@@ -66,6 +66,22 @@ object RemoteHttpClient {
         return RemoteProtocol.parseVoicevoxSpeakersJson(body)
     }
 
+    fun fetchCharacterGrow(endpoint: String, token: String): RemoteCharacterGrow {
+        val base = requireValidEndpoint(endpoint)
+        val body = getText("$base/api/remote/character-grow", token)
+        return RemoteProtocol.parseCharacterGrowJson(body)
+    }
+
+    fun setCharacterGrow(endpoint: String, token: String, enabled: Boolean): RemoteCharacterGrow {
+        val base = requireValidEndpoint(endpoint)
+        val body = postText(
+            urlText = "$base/api/remote/character-grow",
+            token = token,
+            payload = RemoteProtocol.buildCharacterGrowBody(enabled),
+        )
+        return RemoteProtocol.parseCharacterGrowJson(body)
+    }
+
     fun streamChat(
         endpoint: String,
         token: String,

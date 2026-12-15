@@ -47,6 +47,12 @@
     <string name="settings_font_preview">チャットはこの大きさで表示します。</string>
     <string name="settings_characters">PC のキャラクター</string>
     <string name="settings_characters_hint">接続テストに成功すると、PC に登録されているキャラクター一覧を取得します。</string>
+    <string name="settings_grow">会話からキャラクターを育てる</string>
+    <string name="settings_grow_body">オンにすると、名前のあるキャラクターとの会話のあと、パソコンが変更案を出すことがあります。案は、パソコンの確認で承認したときだけ保存されます。デフォルトの AI には使いません。</string>
+    <string name="settings_grow_need_connection">接続できてから、この設定を切り替えられます。</string>
+    <string name="settings_grow_need_update">この切り替えには、今より新しい Windows 版 LocalCompanion が必要です。</string>
+    <string name="settings_grow_saved">会話からキャラクターを育てる設定を、パソコンと同じにしました。</string>
+    <string name="settings_grow_failed">育てる設定を読めませんでした。パソコンの接続を確認してください。</string>
     <string name="settings_not_selected">未選択</string>
     <string name="settings_reasoning">推論</string>
     <string name="settings_reasoning_body">返答の前に PC 側のモデルが考える時間を使います。オフの方が速く返ります。</string>

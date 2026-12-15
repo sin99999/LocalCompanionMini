@@ -46,6 +46,11 @@ class RemoteProtocolTest {
         assertEquals("四国めたん", voices.speakers[1].name)
         assertEquals("あまあま", voices.speakers[1].style)
         assertEquals("""{"speakerId":1}""", RemoteProtocol.buildSpeakerBody(1))
+        assertEquals("""{"enabled":true}""", RemoteProtocol.buildCharacterGrowBody(true))
+        assertEquals("""{"enabled":false}""", RemoteProtocol.buildCharacterGrowBody(false))
+        assertTrue(RemoteProtocol.parseCharacterGrowJson("""{"enabled":true}""").enabled)
+        assertEquals(false, RemoteProtocol.parseCharacterGrowJson("""{"enabled":false}""").enabled)
+        assertEquals(false, RemoteProtocol.parseCharacterGrowJson("""{}""").enabled)
         val oldHealth = RemoteProtocol.parseHealthJson(
             """{"status":"ok","app":"LocalCompanion","voicevoxAvailable":true,"allowVoicevox":true,"allowMemoryAndRag":false,"characterCount":3}""",
         )

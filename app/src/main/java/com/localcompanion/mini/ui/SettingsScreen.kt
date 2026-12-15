@@ -104,6 +104,13 @@ private fun NameDropdown(
     }
 }
 
+private fun growErrorText(context: Context, ex: RemoteCallException): String {
+    if (ex.statusCode == 404) {
+        return context.getString(R.string.settings_grow_need_update)
+    }
+    return RemoteChatController.describeError(context, ex)
+}
+
 private fun speakerErrorText(context: Context, ex: RemoteCallException): String {
     return when (ex.kind) {
         RemoteErrorKind.BAD_REQUEST -> context.getString(R.string.settings_speaker_unknown)
@@ -151,6 +158,10 @@ fun SettingsScreen(
     var speakerStatus by remember { mutableStateOf("") }
     var deviceTtsOn by remember { mutableStateOf(SpeechReader.isEnabled(context)) }
     var reasoningOn by remember { mutableStateOf(ReasoningPref.isOn(context)) }
+    var growOn by remember { mutableStateOf(false) }
+    var growBusy by remember { mutableStateOf(false) }
+    var growLoaded by remember { mutableStateOf(false) }
+    var growStatus by remember { mutableStateOf("") }
     var scanning by remember { mutableStateOf(false) }
 
     fun loadSpeakers(rawEndpoint: String, rawToken: String) {
@@ -219,8 +230,73 @@ fun SettingsScreen(
         }
     }
 
+    fun loadGrow(rawEndpoint: String, rawToken: String) {
+        val ep = RemoteEndpointPolicy.validateEndpoint(rawEndpoint)
+        val cleanToken = rawToken.trim()
+        if (ep !is EndpointValidation.Valid ||
+            RemoteEndpointPolicy.isLoopbackEndpoint(ep.normalizedUrl) ||
+            cleanToken.length < RemoteEndpointPolicy.MIN_TOKEN_LENGTH
+        ) {
+            growOn = false
+            growLoaded = false
+            growStatus = context.getString(R.string.settings_grow_need_connection)
+            return
+        }
+        growBusy = true
+        scope.launch {
+            try {
+                val grow = withContext(Dispatchers.IO) {
+                    RemoteHttpClient.fetchCharacterGrow(ep.normalizedUrl, cleanToken)
+                }
+                growOn = grow.enabled
+                growLoaded = true
+                growStatus = ""
+            } catch (ex: RemoteCallException) {
+                growLoaded = false
+                growStatus = growErrorText(context, ex)
+            } catch (_: Exception) {
+                growLoaded = false
+                growStatus = context.getString(R.string.settings_grow_failed)
+            } finally {
+                growBusy = false
+            }
+        }
+    }
+
+    fun setGrow(rawEndpoint: String, rawToken: String, enabled: Boolean) {
+        if (growBusy || busy || RemoteChatController.isBusy()) return
+        val previous = growOn
+        val ep = RemoteEndpointPolicy.validateEndpoint(rawEndpoint)
+        val cleanToken = rawToken.trim()
+        if (ep !is EndpointValidation.Valid || cleanToken.length < RemoteEndpointPolicy.MIN_TOKEN_LENGTH) {
+            growStatus = context.getString(R.string.settings_grow_need_connection)
+            return
+        }
+        growOn = enabled
+        growBusy = true
+        scope.launch {
+            try {
+                val grow = withContext(Dispatchers.IO) {
+                    RemoteHttpClient.setCharacterGrow(ep.normalizedUrl, cleanToken, enabled)
+                }
+                growOn = grow.enabled
+                growLoaded = true
+                growStatus = context.getString(R.string.settings_grow_saved)
+            } catch (ex: RemoteCallException) {
+                growOn = previous
+                growStatus = growErrorText(context, ex)
+            } catch (_: Exception) {
+                growOn = previous
+                growStatus = context.getString(R.string.settings_grow_failed)
+            } finally {
+                growBusy = false
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         loadSpeakers(initial.endpoint, initial.token)
+        loadGrow(initial.endpoint, initial.token)
     }
 
     fun saveAndTest(rawEndpoint: String, rawToken: String) {
@@ -268,6 +344,7 @@ fun SettingsScreen(
                 ChatBus.setStatus(context.getString(R.string.status_connected))
                 onConnectionUpdated()
                 loadSpeakers(ep.normalizedUrl, cleanToken)
+                loadGrow(ep.normalizedUrl, cleanToken)
             } catch (ex: RemoteCallException) {
                 testStatus = RemoteChatController.describeError(context, ex)
             } catch (_: Exception) {
@@ -453,6 +530,29 @@ fun SettingsScreen(
                         onConnectionUpdated()
                     },
                 )
+            }
+            Text(
+                stringResource(R.string.settings_grow),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.settings_grow_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(
+                    checked = growOn,
+                    onCheckedChange = { setGrow(endpointText, tokenText, it) },
+                    enabled = growLoaded && !growBusy && !busy && !testing,
+                )
+            }
+            if (growStatus.isNotEmpty()) {
+                Text(growStatus, style = MaterialTheme.typography.bodySmall)
             }
 
             HorizontalDivider(Modifier.padding(vertical = 14.dp))

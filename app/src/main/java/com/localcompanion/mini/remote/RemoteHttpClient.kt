@@ -35,6 +35,7 @@ object RemoteHttpClient {
     private const val SHORT_READ_TIMEOUT_MS = 15_000
     private const val STREAM_READ_TIMEOUT_MS = 180_000
     private const val TTS_READ_TIMEOUT_MS = 45_000
+    private const val GROW_READ_TIMEOUT_MS = 200_000
     private const val MAX_JSON_BYTES = 512 * 1024
     private const val MAX_WAV_BYTES = 16 * 1024 * 1024
 
@@ -80,6 +81,32 @@ object RemoteHttpClient {
             payload = RemoteProtocol.buildCharacterGrowBody(enabled),
         )
         return RemoteProtocol.parseCharacterGrowJson(body)
+    }
+
+    fun proposeCharacterGrow(endpoint: String, token: String): RemoteCharacterGrowProposal {
+        val base = requireValidEndpoint(endpoint)
+        val body = postText(
+            urlText = "$base/api/remote/character-grow/propose",
+            token = token,
+            payload = "{}",
+            readTimeoutMs = GROW_READ_TIMEOUT_MS,
+        )
+        return RemoteProtocol.parseCharacterGrowProposalJson(body)
+    }
+
+    fun decideCharacterGrow(
+        endpoint: String,
+        token: String,
+        proposalId: String,
+        approve: Boolean,
+    ): RemoteCharacterGrowDecide {
+        val base = requireValidEndpoint(endpoint)
+        val body = postText(
+            urlText = "$base/api/remote/character-grow/proposal",
+            token = token,
+            payload = RemoteProtocol.buildCharacterGrowDecideBody(proposalId, approve),
+        )
+        return RemoteProtocol.parseCharacterGrowDecideJson(body)
     }
 
     fun streamChat(
@@ -170,12 +197,17 @@ object RemoteHttpClient {
         }
     }
 
-    private fun postText(urlText: String, token: String, payload: String): String {
+    private fun postText(
+        urlText: String,
+        token: String,
+        payload: String,
+        readTimeoutMs: Int = SHORT_READ_TIMEOUT_MS,
+    ): String {
         val conn = openConnection(
             urlText = urlText,
             method = "POST",
             token = token,
-            readTimeoutMs = SHORT_READ_TIMEOUT_MS,
+            readTimeoutMs = readTimeoutMs,
             accept = "application/json",
         )
         try {

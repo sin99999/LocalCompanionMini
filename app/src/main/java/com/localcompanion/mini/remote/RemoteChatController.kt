@@ -25,6 +25,7 @@ internal fun textToKeepAfterRemoteTurn(reply: String): String? {
  */
 object RemoteChatController {
     private val busyLock = AtomicBoolean(false)
+    private val growDecisionLock = AtomicBoolean(false)
     private val stopFlag = AtomicBoolean(false)
     private val activeConnection = AtomicReference<HttpURLConnection?>(null)
     private val activeJob = AtomicReference<Job?>(null)
@@ -178,13 +179,109 @@ object RemoteChatController {
                 }
 
                 activeConnection.set(null)
-                activeJob.set(null)
                 store.close()
-                busyLock.set(false)
-                ChatBus.setBusy(false)
+                val keepBusyForGrow = !stopped && failure == null && !failed && keep != null
+                if (keepBusyForGrow) {
+                    holdGrowProposal(appCtx, settings)
+                } else {
+                    releaseBusy()
+                }
             }
         }
         activeJob.set(job)
+    }
+
+    fun decideGrow(context: Context, approve: Boolean, scope: CoroutineScope) {
+        val proposal = ChatBus.growProposal.value ?: return
+        if (!busyLock.get()) return
+        if (!growDecisionLock.compareAndSet(false, true)) return
+        val appCtx = context.applicationContext
+        val settings = RemoteSettingsStore.load(appCtx)
+        scope.launch(Dispatchers.IO) {
+            try {
+                val decided = RemoteHttpClient.decideCharacterGrow(
+                    settings.endpoint,
+                    settings.token,
+                    proposal.proposalId,
+                    approve,
+                )
+                ChatBus.setGrowProposal(null)
+                ChatBus.setStatus(
+                    appCtx.getString(
+                        when {
+                            approve && decided.applied -> R.string.grow_applied
+                            approve -> R.string.grow_stale
+                            else -> R.string.grow_rejected
+                        },
+                    ),
+                )
+            } catch (ex: RemoteCallException) {
+                ChatBus.setGrowProposal(null)
+                ChatBus.setStatus(
+                    if (ex.statusCode == 409) appCtx.getString(R.string.grow_stale)
+                    else describeError(appCtx, ex),
+                )
+            } catch (_: Exception) {
+                ChatBus.setGrowProposal(null)
+                ChatBus.setStatus(appCtx.getString(R.string.grow_failed))
+            } finally {
+                releaseBusy()
+                growDecisionLock.set(false)
+            }
+        }
+    }
+
+    private fun holdGrowProposal(appCtx: Context, settings: RemoteConnectionSettings) {
+        try {
+            val growOn = try {
+                RemoteHttpClient.fetchCharacterGrow(settings.endpoint, settings.token).enabled
+            } catch (_: Exception) {
+                false
+            }
+            if (!growOn || stopFlag.get()) {
+                if (stopFlag.get()) {
+                    ChatBus.setStatus(appCtx.getString(R.string.status_stopped))
+                } else {
+                    ChatBus.setStatus(appCtx.getString(R.string.status_connected))
+                }
+                releaseBusy()
+                return
+            }
+
+            ChatBus.setStatus(appCtx.getString(R.string.grow_preparing))
+            val proposal = RemoteHttpClient.proposeCharacterGrow(settings.endpoint, settings.token)
+            if (stopFlag.get()) {
+                if (proposal.pending && proposal.proposalId.isNotEmpty()) {
+                    try {
+                        RemoteHttpClient.decideCharacterGrow(
+                            settings.endpoint,
+                            settings.token,
+                            proposal.proposalId,
+                            false,
+                        )
+                    } catch (_: Exception) {
+                    }
+                }
+                ChatBus.setStatus(appCtx.getString(R.string.status_stopped))
+                releaseBusy()
+                return
+            }
+            if (proposal.pending && proposal.proposalId.isNotEmpty()) {
+                ChatBus.setGrowProposal(proposal)
+                ChatBus.setStatus(appCtx.getString(R.string.grow_waiting))
+                return
+            }
+            ChatBus.setStatus(appCtx.getString(R.string.status_connected))
+        } catch (_: Exception) {
+            ChatBus.setStatus(appCtx.getString(R.string.status_connected))
+        }
+        releaseBusy()
+    }
+
+    private fun releaseBusy() {
+        activeJob.set(null)
+        busyLock.set(false)
+        ChatBus.setBusy(false)
     }
 
     private fun finishSpeechAfterFailure(speech: RemoteSpeechQueue?, reply: StringBuilder) {

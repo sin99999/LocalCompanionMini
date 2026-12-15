@@ -51,6 +51,17 @@ class RemoteProtocolTest {
         assertTrue(RemoteProtocol.parseCharacterGrowJson("""{"enabled":true}""").enabled)
         assertEquals(false, RemoteProtocol.parseCharacterGrowJson("""{"enabled":false}""").enabled)
         assertEquals(false, RemoteProtocol.parseCharacterGrowJson("""{}""").enabled)
+        val proposal = RemoteProtocol.parseCharacterGrowProposalJson(
+            """{"pending":true,"proposalId":"grow-1","characterName":"アカリ","reason":"口調","diffPreview":"変更後"}""",
+        )
+        assertTrue(proposal.pending)
+        assertEquals("grow-1", proposal.proposalId)
+        assertEquals("アカリ", proposal.characterName)
+        val decideBody = org.json.JSONObject(RemoteProtocol.buildCharacterGrowDecideBody("grow-1", true))
+        assertEquals("grow-1", decideBody.getString("proposalId"))
+        assertTrue(decideBody.getBoolean("approve"))
+        assertTrue(RemoteProtocol.parseCharacterGrowDecideJson("""{"applied":true}""").applied)
+        assertEquals(false, RemoteProtocol.parseCharacterGrowProposalJson("""{"pending":false}""").pending)
         val oldHealth = RemoteProtocol.parseHealthJson(
             """{"status":"ok","app":"LocalCompanion","voicevoxAvailable":true,"allowVoicevox":true,"allowMemoryAndRag":false,"characterCount":3}""",
         )

@@ -2,6 +2,7 @@
 
 import android.os.Handler
 import android.os.Looper
+import com.localcompanion.mini.remote.RemoteCharacterGrowProposal
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -15,6 +16,8 @@ object ChatBus {
     val status: StateFlow<String> = _status
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy
+    private val _growProposal = MutableStateFlow<RemoteCharacterGrowProposal?>(null)
+    val growProposal: StateFlow<RemoteCharacterGrowProposal?> = _growProposal
     @Volatile
     var stopRequested: Boolean = false
 
@@ -69,5 +72,9 @@ object ChatBus {
 
     fun seed(history: List<ChatUiLine>) = onMain {
         _lines.value = history
+    }
+
+    fun setGrowProposal(proposal: RemoteCharacterGrowProposal?) = onMain {
+        _growProposal.value = proposal
     }
 }

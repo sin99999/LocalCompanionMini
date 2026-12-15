@@ -16,14 +16,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -81,6 +85,7 @@ fun ChatApp() {
     val lines by ChatBus.lines.collectAsState()
     val status by ChatBus.status.collectAsState()
     val busy by ChatBus.busy.collectAsState()
+    val growProposal by ChatBus.growProposal.collectAsState()
 
     var draft by remember { mutableStateOf("") }
     var pendingImage by remember { mutableStateOf<String?>(null) }
@@ -440,13 +445,52 @@ fun ChatApp() {
                         modifier = Modifier.padding(start = 8.dp),
                     ) { Text(stringResource(R.string.action_send)) }
                     Button(
-                        onClick = { RemoteChatController.stop(context) },
+                        onClick = {
+                            if (growProposal != null) {
+                                RemoteChatController.decideGrow(context, false, scope)
+                            } else {
+                                RemoteChatController.stop(context)
+                            }
+                        },
                         enabled = busy || pcVoice || deviceVoice,
                         modifier = Modifier.padding(start = 8.dp),
                     ) { Text(stringResource(R.string.action_stop)) }
                 }
             }
         }
+    }
+
+    val proposal = growProposal
+    if (proposal != null) {
+        AlertDialog(
+            onDismissRequest = { RemoteChatController.decideGrow(context, false, scope) },
+            title = { Text(stringResource(R.string.grow_confirm_title)) },
+            text = {
+                Column(
+                    Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text(stringResource(R.string.grow_confirm_body, proposal.characterName))
+                    if (proposal.reason.isNotEmpty()) {
+                        Text(proposal.reason, modifier = Modifier.padding(top = 8.dp))
+                    }
+                    if (proposal.diffPreview.isNotEmpty()) {
+                        Text(proposal.diffPreview, modifier = Modifier.padding(top = 8.dp))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { RemoteChatController.decideGrow(context, true, scope) }) {
+                    Text(stringResource(R.string.grow_approve))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { RemoteChatController.decideGrow(context, false, scope) }) {
+                    Text(stringResource(R.string.grow_reject))
+                }
+            },
+        )
     }
 }
 

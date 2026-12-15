@@ -34,6 +34,18 @@ data class RemoteCharacterGrow(
     val enabled: Boolean,
 )
 
+data class RemoteCharacterGrowProposal(
+    val pending: Boolean,
+    val proposalId: String,
+    val characterName: String,
+    val reason: String,
+    val diffPreview: String,
+)
+
+data class RemoteCharacterGrowDecide(
+    val applied: Boolean,
+)
+
 sealed class RemoteStreamEvent {
     data class Content(val text: String) : RemoteStreamEvent()
     data class Thought(val text: String) : RemoteStreamEvent()
@@ -71,6 +83,29 @@ object RemoteProtocol {
     fun parseCharacterGrowJson(raw: String): RemoteCharacterGrow {
         val obj = JSONObject(raw)
         return RemoteCharacterGrow(enabled = obj.optBoolean("enabled", false))
+    }
+
+    fun parseCharacterGrowProposalJson(raw: String): RemoteCharacterGrowProposal {
+        val obj = JSONObject(raw)
+        return RemoteCharacterGrowProposal(
+            pending = obj.optBoolean("pending", false),
+            proposalId = obj.optString("proposalId", "").trim(),
+            characterName = obj.optString("characterName", "").trim(),
+            reason = obj.optString("reason", "").trim(),
+            diffPreview = obj.optString("diffPreview", "").trim(),
+        )
+    }
+
+    fun buildCharacterGrowDecideBody(proposalId: String, approve: Boolean): String {
+        return JSONObject()
+            .put("proposalId", proposalId)
+            .put("approve", approve)
+            .toString()
+    }
+
+    fun parseCharacterGrowDecideJson(raw: String): RemoteCharacterGrowDecide {
+        val obj = JSONObject(raw)
+        return RemoteCharacterGrowDecide(applied = obj.optBoolean("applied", false))
     }
 
     fun parseVoicevoxSpeakersJson(raw: String): RemoteVoicevoxSpeakers {

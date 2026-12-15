@@ -2,11 +2,16 @@
 
 import android.os.Handler
 import android.os.Looper
+import com.localcompanion.mini.remote.ChatDraftRestore
 import com.localcompanion.mini.remote.RemoteCharacterGrowProposal
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-data class ChatUiLine(val role: String, val text: String)
+data class ChatUiLine(
+    val role: String,
+    val text: String,
+    val imageJpeg: ByteArray? = null,
+)
 
 object ChatBus {
     private val main = Handler(Looper.getMainLooper())
@@ -18,6 +23,12 @@ object ChatBus {
     val busy: StateFlow<Boolean> = _busy
     private val _growProposal = MutableStateFlow<RemoteCharacterGrowProposal?>(null)
     val growProposal: StateFlow<RemoteCharacterGrowProposal?> = _growProposal
+    private val _imageAttachEnabled = MutableStateFlow(true)
+    val imageAttachEnabled: StateFlow<Boolean> = _imageAttachEnabled
+    private val _canReconnect = MutableStateFlow(false)
+    val canReconnect: StateFlow<Boolean> = _canReconnect
+    private val _draftRestore = MutableStateFlow<ChatDraftRestore?>(null)
+    val draftRestore: StateFlow<ChatDraftRestore?> = _draftRestore
     @Volatile
     var stopRequested: Boolean = false
 
@@ -33,8 +44,8 @@ object ChatBus {
         if (!v) stopRequested = false
     }
 
-    fun appendUser(text: String) = onMain {
-        _lines.value = _lines.value + ChatUiLine("user", text)
+    fun appendUser(text: String, imageJpeg: ByteArray? = null) = onMain {
+        _lines.value = _lines.value + ChatUiLine("user", text, imageJpeg)
     }
 
     fun beginAssistant() = onMain {
@@ -76,5 +87,21 @@ object ChatBus {
 
     fun setGrowProposal(proposal: RemoteCharacterGrowProposal?) = onMain {
         _growProposal.value = proposal
+    }
+
+    fun setImageAttachEnabled(enabled: Boolean) = onMain {
+        _imageAttachEnabled.value = enabled
+    }
+
+    fun setCanReconnect(enabled: Boolean) = onMain {
+        _canReconnect.value = enabled
+    }
+
+    fun offerDraftRestore(text: String, imageBase64: String?) = onMain {
+        _draftRestore.value = ChatDraftRestore(text, imageBase64)
+    }
+
+    fun clearDraftRestore() = onMain {
+        _draftRestore.value = null
     }
 }

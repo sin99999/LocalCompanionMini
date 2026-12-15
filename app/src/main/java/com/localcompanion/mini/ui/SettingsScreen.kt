@@ -341,14 +341,24 @@ fun SettingsScreen(
                     },
                 )
                 testStatus = context.getString(R.string.status_connected_detail, chars.size, vvLabel)
-                ChatBus.setStatus(context.getString(R.string.status_connected))
+                ChatBus.setImageAttachEnabled(health.imageAttachEnabled)
+                ChatBus.setCanReconnect(false)
+                ChatBus.setStatus(
+                    if (health.imageAttachEnabled) {
+                        context.getString(R.string.status_connected)
+                    } else {
+                        context.getString(R.string.status_image_pc_off)
+                    },
+                )
                 onConnectionUpdated()
                 loadSpeakers(ep.normalizedUrl, cleanToken)
                 loadGrow(ep.normalizedUrl, cleanToken)
             } catch (ex: RemoteCallException) {
                 testStatus = RemoteChatController.describeError(context, ex)
+                ChatBus.setCanReconnect(true)
             } catch (_: Exception) {
                 testStatus = context.getString(R.string.status_connect_failed)
+                ChatBus.setCanReconnect(true)
             } finally {
                 testing = false
             }

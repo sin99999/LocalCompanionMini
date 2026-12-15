@@ -2,6 +2,7 @@ package com.localcompanion.mini.remote
 
 import android.content.Context
 import com.localcompanion.mini.R
+import com.localcompanion.mini.chat.ChatImageCodec
 import com.localcompanion.mini.chat.ChatStore
 import com.localcompanion.mini.chat.ReasoningPref
 import com.localcompanion.mini.speech.SpeechReader
@@ -57,21 +58,21 @@ object RemoteChatController {
         }
     }
 
-    fun send(context: Context, userText: String, scope: CoroutineScope, imageBase64: String? = null) {
+    fun send(context: Context, userText: String, scope: CoroutineScope, imageBase64: String? = null): Boolean {
         val text = userText.trim()
         val image = imageBase64?.trim().orEmpty()
-        if (text.isEmpty() && image.isEmpty()) return
+        if (text.isEmpty() && image.isEmpty()) return false
 
         val appCtx = context.applicationContext
         val settings = RemoteSettingsStore.load(appCtx)
         if (!settings.isConfigured) {
             ChatBus.setStatus(appCtx.getString(R.string.status_need_connection))
-            return
+            return false
         }
 
         if (!busyLock.compareAndSet(false, true)) {
             ChatBus.setStatus(appCtx.getString(R.string.status_busy))
-            return
+            return false
         }
 
         stopFlag.set(false)
@@ -93,13 +94,14 @@ object RemoteChatController {
             try {
                 val id = store.activeOrCreate(charKey)
                 convId = id
+                val jpeg = ChatImageCodec.jpegFromBase64(image)
                 val shown = when {
                     text.isNotEmpty() && image.isNotEmpty() -> "$text\n${appCtx.getString(R.string.history_image_only)}"
                     text.isNotEmpty() -> text
                     else -> appCtx.getString(R.string.history_image_only)
                 }
-                store.add(id, charKey, "user", shown)
-                ChatBus.appendUser(shown)
+                store.add(id, charKey, "user", shown, jpeg)
+                ChatBus.appendUser(shown, jpeg)
                 ChatBus.beginAssistant()
                 ChatBus.setStatus(appCtx.getString(R.string.status_sending))
                 if (settings.voicevoxEnabled || SpeechReader.isEnabled(appCtx)) {
@@ -151,6 +153,10 @@ object RemoteChatController {
                 }
 
                 val stopped = stopFlag.get() || failure?.kind == RemoteErrorKind.CANCELLED
+                val sendFailed = failure != null || failed || keep == null
+                if (shouldRestoreDraft(stopped, sendFailed && !stopped, keep != null)) {
+                    ChatBus.offerDraftRestore(text, image.ifEmpty { null })
+                }
                 when {
                     stopped -> {
                         speech?.cancel()
@@ -159,10 +165,12 @@ object RemoteChatController {
                     failure != null -> {
                         finishSpeechAfterFailure(speech, reply)
                         ChatBus.setStatus(describeError(appCtx, failure))
+                        ChatBus.setCanReconnect(true)
                     }
                     failed -> {
                         speech?.cancel()
                         ChatBus.setStatus(appCtx.getString(R.string.status_connect_failed))
+                        ChatBus.setCanReconnect(true)
                     }
                     keep == null -> {
                         speech?.cancel()
@@ -175,6 +183,7 @@ object RemoteChatController {
                         speech?.offer(keep, flush = true)
                         speech?.finish()
                         ChatBus.setStatus(appCtx.getString(R.string.status_connected))
+                        ChatBus.setCanReconnect(false)
                     }
                 }
 
@@ -189,6 +198,7 @@ object RemoteChatController {
             }
         }
         activeJob.set(job)
+        return true
     }
 
     fun decideGrow(context: Context, approve: Boolean, scope: CoroutineScope) {

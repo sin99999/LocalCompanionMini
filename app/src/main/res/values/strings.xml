@@ -7,8 +7,11 @@
     <string name="action_attach_image">写真</string>
     <string name="action_clear_image">写真を外す</string>
     <string name="photo_attached">写真を付けています</string>
+    <string name="photo_preview">付けた写真</string>
     <string name="status_image_ready">写真を付けました。送ると PC の LocalCompanion が読みます。</string>
     <string name="status_image_failed">写真を読めませんでした。別の写真を選んでください。</string>
+    <string name="status_image_pc_off">パソコン側が写真を読めないので、写真は付けられません。画像を読めるモデルと、そのモデルに合う mmproj がパソコン側で必要です。</string>
+    <string name="action_reconnect">もう一度つなぐ</string>
     <string name="history_image_only">（画像）</string>
     <string name="action_voice_input_stop">終了</string>
     <string name="action_stop">止める</string>

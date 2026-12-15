@@ -5,11 +5,11 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-data class ChatLine(val role: String, val content: String)
+data class ChatLine(val role: String, val content: String, val imageJpeg: ByteArray? = null)
 
 data class ConversationSummary(val id: Long, val title: String, val updatedAt: Long)
 
-class ChatStore(context: Context) : SQLiteOpenHelper(context, "chat.db", null, 2) {
+class ChatStore(context: Context) : SQLiteOpenHelper(context, "chat.db", null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """
@@ -39,6 +39,7 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chat.db", null, 2
               character_id TEXT NOT NULL,
               role TEXT NOT NULL,
               content TEXT NOT NULL,
+              image_jpeg BLOB,
               created_at INTEGER NOT NULL
             )
             """.trimIndent(),
@@ -49,6 +50,7 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chat.db", null, 2
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) migrateV2(db)
+        if (oldVersion < 3) migrateV3(db)
     }
 
     private fun migrateV2(db: SQLiteDatabase) {
@@ -93,6 +95,10 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chat.db", null, 2
             }
         }
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversation_id, id)")
+    }
+
+    private fun migrateV3(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE messages ADD COLUMN image_jpeg BLOB")
     }
 
     fun createConversation(characterId: String, title: String = ConversationTitle.NEW): Long {
@@ -206,11 +212,25 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chat.db", null, 2
         return out
     }
 
-    fun add(conversationId: Long, characterId: String, role: String, content: String) {
+    fun add(
+        conversationId: Long,
+        characterId: String,
+        role: String,
+        content: String,
+        imageJpeg: ByteArray? = null,
+    ) {
         val now = System.currentTimeMillis()
-        writableDatabase.execSQL(
-            "INSERT INTO messages(conversation_id, character_id, role, content, created_at) VALUES(?,?,?,?,?)",
-            arrayOf(conversationId, characterId, role, content, now),
+        writableDatabase.insert(
+            "messages",
+            null,
+            ContentValues().apply {
+                put("conversation_id", conversationId)
+                put("character_id", characterId)
+                put("role", role)
+                put("content", content)
+                if (imageJpeg != null) put("image_jpeg", imageJpeg)
+                put("created_at", now)
+            },
         )
         writableDatabase.execSQL(
             "UPDATE conversations SET updated_at=? WHERE id=?",
@@ -237,11 +257,12 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chat.db", null, 2
     fun recent(conversationId: Long, limit: Int): List<ChatLine> {
         val out = ArrayList<ChatLine>()
         readableDatabase.rawQuery(
-            "SELECT role, content FROM messages WHERE conversation_id=? ORDER BY id DESC LIMIT ?",
+            "SELECT role, content, image_jpeg FROM messages WHERE conversation_id=? ORDER BY id DESC LIMIT ?",
             arrayOf(conversationId.toString(), limit.toString()),
         ).use { c ->
             while (c.moveToNext()) {
-                out.add(ChatLine(c.getString(0), c.getString(1)))
+                val jpeg = if (c.isNull(2)) null else c.getBlob(2)
+                out.add(ChatLine(c.getString(0), c.getString(1), jpeg))
             }
         }
         return out.asReversed()

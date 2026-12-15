@@ -8,17 +8,22 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -59,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.localcompanion.mini.R
 import com.localcompanion.mini.chat.ChatFontPref
+import com.localcompanion.mini.chat.ChatImageCodec
 import com.localcompanion.mini.chat.ChatImagePrep
 import com.localcompanion.mini.chat.ChatStore
 import com.localcompanion.mini.remote.RemoteAudioPlayer
@@ -86,6 +92,9 @@ fun ChatApp() {
     val status by ChatBus.status.collectAsState()
     val busy by ChatBus.busy.collectAsState()
     val growProposal by ChatBus.growProposal.collectAsState()
+    val imageAttachEnabled by ChatBus.imageAttachEnabled.collectAsState()
+    val canReconnect by ChatBus.canReconnect.collectAsState()
+    val draftRestore by ChatBus.draftRestore.collectAsState()
 
     var draft by remember { mutableStateOf("") }
     var pendingImage by remember { mutableStateOf<String?>(null) }
@@ -125,7 +134,7 @@ fun ChatApp() {
                 if (convId == null) {
                     emptyList()
                 } else {
-                    chat.recent(convId, 60).map { ChatUiLine(it.role, it.content) }
+                    chat.recent(convId, 60).map { ChatUiLine(it.role, it.content, it.imageJpeg) }
                 }
             }
             withContext(Dispatchers.Main) {
@@ -141,13 +150,14 @@ fun ChatApp() {
         val s = withContext(Dispatchers.IO) { RemoteSettingsStore.load(context) }
         configured = s.isConfigured
         if (!s.isConfigured) {
+            ChatBus.setCanReconnect(false)
             ChatBus.setStatus(context.getString(R.string.status_need_connection))
             return
         }
         ChatBus.setStatus(context.getString(R.string.status_connecting))
         withContext(Dispatchers.IO) {
             try {
-                RemoteHttpClient.fetchHealth(s.endpoint, s.token)
+                val health = RemoteHttpClient.fetchHealth(s.endpoint, s.token)
                 val list = RemoteHttpClient.fetchCharacters(s.endpoint, s.token)
                 RemoteSettingsStore.saveCharacters(context, list)
                 val updated = RemoteSettingsStore.load(context)
@@ -155,11 +165,21 @@ fun ChatApp() {
                     configured = updated.isConfigured
                     charName = updated.selectedCharacterName
                     characters = updated.cachedCharacters
-                    ChatBus.setStatus(context.getString(R.string.status_connected))
+                    ChatBus.setImageAttachEnabled(health.imageAttachEnabled)
+                    ChatBus.setCanReconnect(false)
+                    ChatBus.setStatus(
+                        if (health.imageAttachEnabled) {
+                            context.getString(R.string.status_connected)
+                        } else {
+                            context.getString(R.string.status_image_pc_off)
+                        },
+                    )
                 }
             } catch (ex: RemoteCallException) {
+                ChatBus.setCanReconnect(true)
                 ChatBus.setStatus(RemoteChatController.describeError(context, ex))
             } catch (_: Exception) {
+                ChatBus.setCanReconnect(true)
                 ChatBus.setStatus(context.getString(R.string.status_connect_failed))
             }
         }
@@ -184,6 +204,22 @@ fun ChatApp() {
 
     LaunchedEffect(lines.size, lines.lastOrNull()?.text?.length) {
         if (lines.isNotEmpty()) listState.animateScrollToItem(lines.lastIndex)
+    }
+
+    LaunchedEffect(draftRestore) {
+        val restore = draftRestore ?: return@LaunchedEffect
+        if (draft.isBlank() && pendingImage.isNullOrBlank()) {
+            draft = restore.text
+            pendingImage = restore.imageBase64
+        }
+        ChatBus.clearDraftRestore()
+    }
+
+    LaunchedEffect(imageAttachEnabled) {
+        if (!imageAttachEnabled && !pendingImage.isNullOrBlank()) {
+            pendingImage = null
+            ChatBus.setStatus(context.getString(R.string.status_image_pc_off))
+        }
     }
 
     fun restoreAfterListen(previous: String) {
@@ -249,13 +285,17 @@ fun ChatApp() {
         val image = pendingImage
         if ((t.isEmpty() && image.isNullOrBlank()) || busy || RemoteChatController.isBusy()) return
         keyboard?.hide()
+        if (!RemoteChatController.send(context, t, scope, image)) return
         draft = ""
         pendingImage = null
-        RemoteChatController.send(context, t, scope, image)
     }
 
     fun pickPhoto() {
         if (busy || listening || RemoteChatController.isBusy()) return
+        if (!imageAttachEnabled) {
+            ChatBus.setStatus(context.getString(R.string.status_image_pc_off))
+            return
+        }
         photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
 
@@ -368,6 +408,11 @@ fun ChatApp() {
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f),
                     )
+                    if (configured && canReconnect && !busy) {
+                        TextButton(onClick = { scope.launch { refreshConnectionFromPc() } }) {
+                            Text(stringResource(R.string.action_reconnect))
+                        }
+                    }
                     if (!configured) {
                         TextButton(onClick = { showSettings = true }) {
                             Text(stringResource(R.string.action_open_settings))
@@ -386,10 +431,11 @@ fun ChatApp() {
                             .padding(top = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            stringResource(R.string.photo_attached),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1f),
+                        PhotoThumb(
+                            jpeg = ChatImageCodec.jpegFromBase64(pendingImage),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(72.dp),
                         )
                         TextButton(
                             onClick = { pendingImage = null },
@@ -417,7 +463,7 @@ fun ChatApp() {
                     }
                     TextButton(
                         onClick = { pickPhoto() },
-                        enabled = !busy && configured && !listening,
+                        enabled = !busy && configured && !listening && imageAttachEnabled,
                     ) {
                         Text(stringResource(R.string.action_attach_image))
                     }
@@ -512,11 +558,21 @@ private fun ChatBubble(line: ChatUiLine, readingStyle: TextStyle) {
                 ),
                 modifier = Modifier.widthIn(max = 320.dp),
             ) {
-                Text(
-                    text = line.text.ifBlank { "…" },
-                    style = readingStyle,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                )
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    if (line.imageJpeg != null) {
+                        PhotoThumb(
+                            jpeg = line.imageJpeg,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(160.dp)
+                                .padding(bottom = 6.dp),
+                        )
+                    }
+                    Text(
+                        text = line.text.ifBlank { "…" },
+                        style = readingStyle,
+                    )
+                }
             }
         } else {
             ChatMessageBody(
@@ -526,6 +582,19 @@ private fun ChatBubble(line: ChatUiLine, readingStyle: TextStyle) {
             )
         }
     }
+}
+
+@Composable
+private fun PhotoThumb(jpeg: ByteArray?, modifier: Modifier = Modifier) {
+    val bitmap = remember(jpeg) {
+        jpeg?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+    } ?: return
+    Image(
+        bitmap = bitmap.asImageBitmap(),
+        contentDescription = stringResource(R.string.photo_preview),
+        modifier = modifier,
+        contentScale = ContentScale.Crop,
+    )
 }
 
 private class MicActions {

@@ -6,6 +6,7 @@
     <string name="action_voice_input">音声</string>
     <string name="action_attach_image">写真</string>
     <string name="action_clear_image">写真を外す</string>
+    <string name="photo_attached">写真を付けています</string>
     <string name="status_image_ready">写真を付けました。送ると PC の LocalCompanion が読みます。</string>
     <string name="status_image_failed">写真を読めませんでした。別の写真を選んでください。</string>
     <string name="history_image_only">（画像）</string>

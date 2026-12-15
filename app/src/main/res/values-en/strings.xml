@@ -6,6 +6,7 @@
     <string name="action_voice_input">Voice</string>
     <string name="action_attach_image">Photo</string>
     <string name="action_clear_image">Remove photo</string>
+    <string name="photo_attached">Photo attached</string>
     <string name="status_image_ready">Photo attached. Send it and LocalCompanion on the PC will read it.</string>
     <string name="status_image_failed">The photo could not be read. Choose another photo.</string>
     <string name="history_image_only">(image)</string>

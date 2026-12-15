@@ -374,6 +374,26 @@ fun ChatApp() {
                         ChatBubble(line, readingStyle)
                     }
                 }
+                if (!pendingImage.isNullOrBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(R.string.photo_attached),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = { pendingImage = null },
+                            enabled = !busy && configured,
+                        ) {
+                            Text(stringResource(R.string.action_clear_image))
+                        }
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -395,14 +415,6 @@ fun ChatApp() {
                         enabled = !busy && configured && !listening,
                     ) {
                         Text(stringResource(R.string.action_attach_image))
-                    }
-                    if (!pendingImage.isNullOrBlank()) {
-                        TextButton(
-                            onClick = { pendingImage = null },
-                            enabled = !busy && configured,
-                        ) {
-                            Text(stringResource(R.string.action_clear_image))
-                        }
                     }
                     OutlinedTextField(
                         value = draft,

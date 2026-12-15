@@ -48,7 +48,7 @@
     <string name="settings_characters">PC characters</string>
     <string name="settings_characters_hint">Characters registered on PC are loaded when the connection test succeeds.</string>
     <string name="settings_grow">Grow characters from conversation</string>
-    <string name="settings_grow_body">When this is on, the PC may suggest changes after chatting with a named character. A suggestion is saved only after you approve it on the PC. The default AI is not included.</string>
+    <string name="settings_grow_body">This switch changes the same PC setting. When it is on, the PC may suggest changes after a chat on the PC screen with a named character. A suggestion is saved only after you approve it on the PC. The default AI is not included.</string>
     <string name="settings_grow_need_connection">Connect to the PC before changing this setting.</string>
     <string name="settings_grow_need_update">This switch needs a newer Windows LocalCompanion.</string>
     <string name="settings_grow_saved">The grow setting now matches the PC.</string>

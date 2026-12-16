@@ -119,6 +119,22 @@ class ChatDiagramMathTest {
     }
 
     @Test
+    fun storedEulerReply_dropsLeftoverDollars() {
+        val raw = javaClass.classLoader!!.getResource("euler-536.txt")!!.readText()
+        val blocks = ChatBlocks.parse(raw)
+        val math = blocks.filterIsInstance<ChatBlock.Math>()
+        assertTrue(math.isNotEmpty())
+        val pretty = math.joinToString("\n") { block ->
+            ChatLatex.toPrettyBlock(block.text).ifBlank { ChatLatex.toPrettyMath(block.text) }
+        }
+        assertTrue(pretty.contains("π"))
+        assertFalse(pretty.contains("$$"))
+        assertFalse(pretty.contains("\\pi"))
+        assertFalse(pretty.contains("^"))
+        assertTrue(pretty.contains("=0") || pretty.contains("= 0"))
+    }
+
+    @Test
     fun storedSchrodingerReply_staysReadable() {
         val raw = javaClass.classLoader!!.getResource("schrodinger-534.txt")!!.readText()
         val blocks = ChatBlocks.parse(raw)

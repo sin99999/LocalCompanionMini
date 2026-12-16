@@ -99,7 +99,7 @@ object ChatLatex {
 
     fun toPrettyMath(expr: String?): String {
         if (expr.isNullOrBlank()) return ""
-        var t = expr.trim()
+        var t = expr.trim().replace("$$", "").replace("$", "")
         t = t.replace("&=", "=").replace("&", " ")
         t = t.replace("\\\\", " ")
         t = textCommand.replace(t) { it.groupValues[1] }
@@ -216,6 +216,7 @@ object ChatLatex {
         if (inner.isBlank()) return false
         if (inner.contains('\\') || inner.contains('^') || inner.contains('_') || inner.contains('=')) return true
         if (inner.length <= 24 && letterOnly.matches(inner)) return true
+        if (inner.length <= 4 && inner.all { it.isDigit() }) return true
         return inner.length <= 32 && inner.any { it.isLetter() } && inner.all {
             it.isLetterOrDigit() || it in " ,()[].+-/"
         }

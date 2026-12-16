@@ -87,7 +87,7 @@ object ChatLatex {
         for (match in inlineMath.findAll(text)) {
             val inner = firstGroup(match)
             if (!looksLikeMath(inner) && match.value.startsWith('$')) continue
-            if (match.range.first > index) sb.append(text, index, match.range.first)
+            if (match.range.first > index) sb.append(leftoverInline(text.substring(index, match.range.first)))
             sb.append(toPrettyMath(inner))
             index = match.range.last + 1
             used = true
@@ -104,7 +104,8 @@ object ChatLatex {
         t = t.replace("\\\\", " ")
         t = textCommand.replace(t) { it.groupValues[1] }
         t = unwrapCommands(t)
-        t = t.replace("\\,", " ").replace("\\;", " ").replace("\\!", "")
+        t = t.replace("\\,", " ").replace("\\;", " ").replace("\\:", " ").replace("\\!", "")
+        t = t.replace("\\qquad", " ").replace("\\quad", " ")
         t = t.replace("\\left", "").replace("\\right", "")
         t = greekAndOps(t)
         t = replaceSqrt(t)
@@ -144,7 +145,7 @@ object ChatLatex {
     }
 
     private fun appendProse(out: MutableList<String>, text: String) {
-        val trimmed = env.replace(text, "").trim()
+        val trimmed = env.replace(text, "").replace("\\\\", "\n").trim()
         if (trimmed.isEmpty()) return
         for (line in trimmed.split('\n')) {
             val row = line.trim()
@@ -263,6 +264,7 @@ object ChatLatex {
             "\\geq" to "≧", "\\neq" to "≠", "\\approx" to "≒", "\\infty" to "∞",
             "\\rightarrow" to "→", "\\to" to "→", "\\dots" to "…", "\\ldots" to "…",
             "\\langle" to "⟨", "\\rangle" to "⟩", "\\partial" to "∂",
+            "\\hbar" to "ℏ", "\\nabla" to "∇", "\\ell" to "ℓ",
         )
         for ((key, value) in map) t = t.replace(key, value)
         return t

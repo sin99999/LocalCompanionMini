@@ -192,7 +192,7 @@ fun ChatMathBlock(text: String, style: TextStyle) {
     ) {
         Text(
             text = pretty.ifBlank { "…" },
-            style = style.copy(textAlign = TextAlign.Center),
+            style = style.copy(textAlign = TextAlign.Start),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
         )
     }

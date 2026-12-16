@@ -108,6 +108,54 @@ class ChatDiagramMathTest {
     }
 
     @Test
+    fun jammedSchrodingerDocument_keepsHbarAndLaplacian() {
+        val raw =
+            "難しい数式です。```latex\\documentclass{article}\\begin{document}\\section*{時間依存シュレーディンガー方程式 (Time-Dependent Schrödinger Equation: TDSE)}\\\\[ i\\hbar \\frac{\\partial}{\\partial t} \\Psi(\\mathbf{r}, t) = \\hat{H} \\Psi(\\mathbf{r},t) \\\\この式の各要素は以下のように意味を持ちます。\\subsubsection*{項の定義}・\$\\Psi(\\mathbf{r}, t)\$: 波関数です。\\\\・\$i\$:虚数単位 (\$\\sqrt{-1}\$)です。\\\\・\$\\hbar\$: ディラック定数です。\$\$\\hat{H} = \\hat{T} + V\$\$\\\\[ \\hat{T} = -\\frac{\\hbar^2}{2m} \\nabla^2 \\\\ここで \$m\$ は粒子の質量、\$ \\nabla^2\$ はラプラシアン演算子です。```"
+        val blocks = ChatBlocks.parse(raw)
+        val math = blocks.filterIsInstance<ChatBlock.Math>()
+        assertTrue(math.isNotEmpty())
+        val pretty = ChatLatex.toPrettyBlock(math.first().text)
+        assertSchrodingerPretty(pretty)
+    }
+
+    @Test
+    fun storedSchrodingerReply_staysReadable() {
+        val raw = javaClass.classLoader!!.getResource("schrodinger-534.txt")!!.readText()
+        val blocks = ChatBlocks.parse(raw)
+        val math = blocks.filterIsInstance<ChatBlock.Math>()
+        assertTrue(math.isNotEmpty())
+        val pretty = ChatLatex.toPrettyBlock(math.first().text)
+        assertSchrodingerPretty(pretty)
+        assertTrue(pretty.contains("量子系において"))
+        assertTrue(pretty.contains("ディラック定数"))
+        val intro = blocks.joinToString("\n") { block ->
+            when (block) {
+                is ChatBlock.Prose -> ChatBlocks.inlineRuns(block.text).joinToString("") { it.text }
+                is ChatBlock.Heading -> ChatBlocks.inlineRuns(block.text).joinToString("") { it.text }
+                else -> ""
+            }
+        }
+        assertTrue(intro.contains("Ψ"))
+        assertFalse(intro.contains("\\Psi"))
+    }
+
+    private fun assertSchrodingerPretty(pretty: String) {
+        assertTrue(pretty.contains("時間依存シュレーディンガー方程式"))
+        assertTrue(pretty.contains("ℏ"))
+        assertTrue(pretty.contains("∇"))
+        assertTrue(pretty.contains("∂"))
+        assertFalse(pretty.contains("\\hbar"))
+        assertFalse(pretty.contains("\\nabla"))
+        assertFalse(pretty.contains("\\frac"))
+        assertFalse(pretty.contains("-²/2m²"))
+        assertFalse(pretty.contains("-²/2m ²"))
+        assertFalse(pretty.contains("\\\\・"))
+        assertTrue(pretty.contains("i ℏ") || pretty.contains("iℏ"))
+        assertTrue(pretty.contains("ℏ²") || pretty.contains("-ℏ²") || pretty.contains("ℏ²/2m"))
+        assertTrue(pretty.contains("∇²") || pretty.contains("∇ ²"))
+    }
+
+    @Test
     fun inlineFormula_becomesSuperscript() {
         val runs = ChatBlocks.inlineRuns("答えは \$E=mc^2\$ です")
         val joined = runs.joinToString("") { it.text }

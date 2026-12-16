@@ -7,12 +7,19 @@ package com.localcompanion.mini.chat
 object ChatD2 {
     data class Node(val id: String, val label: String, val style: String)
     data class Edge(val from: String, val to: String)
-    data class Graph(val nodes: List<Node>, val edges: List<Edge>)
+    data class Graph(
+        val nodes: List<Node>,
+        val edges: List<Edge>,
+        val fills: Map<String, String> = emptyMap(),
+    )
 
     private val arrow = Regex("""-+>""")
     private val styleLine = Regex("""^style\s+(\w+)\b""", RegexOption.IGNORE_CASE)
     private val edgeLine = Regex("""^(.+?)\s*-+>\s*(.+)$""")
-    private val nodeToken = Regex("""^([A-Za-z][\w]*)(?:\["?([^]"]*)"?\])?(?::::([\w]+))?""")
+    private val nodeToken = Regex("""^([A-Za-z][A-Za-z0-9_]*)(?:\["?([^]"]*)"?\])?(?::::([\w]+))?""")
+    // 箱の class はコロン3つです。
+    private val standaloneNode = Regex("""^[A-Za-z][A-Za-z0-9_]*(?:\[[^]]*])?(?::::[\w]+)?\s*$""")
+    private val fillValue = Regex("""fill:\s*(#[0-9A-Fa-f]{3,8})""")
     private val styleBreak = Regex("""(?<!\n)style\s+""", RegexOption.IGNORE_CASE)
     private val subgraphBreak = Regex("""(?<!\n)subgraph\s+""", RegexOption.IGNORE_CASE)
     private val endBreak = Regex("""(?<=])end\b""", RegexOption.IGNORE_CASE)
@@ -23,6 +30,7 @@ object ChatD2 {
     private val subgraphNodeBreak = Regex("""(subgraph[^\n]*?[）)])\s*([A-Za-z][\w]*\[)""", RegexOption.IGNORE_CASE)
     private val doubledTarget = Regex("""(-+>\s*)([A-Z]\d?)(?=[A-Z](?:\d)?\s*-+>)""")
     private val commentBreak = Regex("""(?<!\n)#(?=\s|-)""")
+    private val arrowJoin = Regex("""(-+>)\s*\n\s*""")
     private val nodeDecl = Regex("""\b[A-Za-z][\w]*\s*\[""")
     private val styleWord = Regex("""\bstyle\s+\w+""", RegexOption.IGNORE_CASE)
 
@@ -53,12 +61,14 @@ object ChatD2 {
         t = nodeBreak.replace(t, "\n$1")
         t = subgraphNodeBreak.replace(t, "$1\n$2")
         t = doubledTarget.replace(t, "$1$2\n")
+        t = arrowJoin.replace(t, "$1 ")
         return t.trim()
     }
 
     fun parse(text: String?): Graph {
         val nodes = LinkedHashMap<String, Node>()
         val edges = ArrayList<Edge>()
+        val fills = LinkedHashMap<String, String>()
         val repaired = repair(text)
         if (repaired.isEmpty()) return Graph(emptyList(), emptyList())
 
@@ -73,7 +83,12 @@ object ChatD2 {
             i++
             if (line.isEmpty() || line.startsWith("#") || line.startsWith("direction", ignoreCase = true)) continue
             if (line.startsWith("subgraph", ignoreCase = true) || line.equals("end", ignoreCase = true)) continue
-            if (styleLine.containsMatchIn(line)) continue
+            val style = styleLine.find(line)
+            if (style != null) {
+                val fill = fillValue.find(line)?.groupValues?.get(1).orEmpty()
+                if (fill.isNotEmpty()) fills[style.groupValues[1]] = fill
+                continue
+            }
 
             val edge = edgeLine.matchEntire(line)
             if (edge != null) {
@@ -82,9 +97,9 @@ object ChatD2 {
                 if (from.isNotEmpty() && to.isNotEmpty()) edges.add(Edge(from, to))
                 continue
             }
-            if (line.firstOrNull()?.isLetter() == true) readNode(line, nodes)
+            if (standaloneNode.matches(line)) readNode(line, nodes)
         }
-        return Graph(nodes.values.toList(), edges)
+        return Graph(nodes.values.toList(), edges, fills)
     }
 
     fun ranks(graph: Graph): Map<String, Int> {

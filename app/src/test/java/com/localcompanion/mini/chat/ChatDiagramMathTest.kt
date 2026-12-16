@@ -15,10 +15,22 @@ class ChatDiagramMathTest {
         val diagrams = blocks.filterIsInstance<ChatBlock.Diagram>()
         assertTrue(diagrams.isNotEmpty())
         val labels = diagrams.flatMap { ChatD2.parse(it.text).nodes.map { node -> node.label } }
+        val fills = diagrams.flatMap { ChatD2.parse(it.text).fills.values }
         assertTrue(labels.contains("頻繁な金型トラブル発生"))
+        assertTrue(labels.contains("手動でのサビ取り・清掃に多大な時間が必要"))
         assertTrue(labels.contains("予防保全の考え方が浸透していない"))
         assertTrue(labels.contains("アクション3: トラブルログの自動収集・データ分析基盤構築"))
+        assertFalse(labels.any { it.contains("同様の原因") })
+        assertTrue(fills.any { it.equals("#fcc", ignoreCase = true) })
         assertTrue(blocks.any { it is ChatBlock.Prose && it.text.contains("読み方です") })
+    }
+
+    @Test
+    fun commentLeftover_isNotANode() {
+        val graph = ChatD2.parse("A[\"開始\"]\nBについても同様の原因が流れるB\nA -> C[\"終わり\"]")
+        assertFalse(graph.nodes.any { it.label.contains("同様の原因") })
+        assertTrue(graph.nodes.any { it.label == "開始" })
+        assertTrue(graph.edges.any { it.from == "A" && it.to == "C" })
     }
 
     @Test

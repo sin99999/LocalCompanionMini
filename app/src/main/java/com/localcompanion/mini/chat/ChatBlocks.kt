@@ -18,6 +18,26 @@ object ChatBlocks {
     private val textLink = Regex("""\[([^]]+)]\([^)]*\)""")
 
     fun parse(text: String?): List<ChatBlock> {
+        if (text.isNullOrEmpty()) return emptyList()
+        val source = text.replace("\r\n", "\n").replace('\r', '\n')
+        val blocks = ArrayList<ChatBlock>()
+        for (segment in splitFences(source)) {
+            if (segment.isCode) {
+                blocks.add(specialOrCode(segment.language, segment.text))
+                continue
+            }
+            for (piece in ChatDiagramMath.split(segment.text)) {
+                when (piece.kind) {
+                    ChatDiagramMath.Kind.Diagram -> blocks.add(ChatBlock.Diagram(piece.text))
+                    ChatDiagramMath.Kind.Math -> blocks.add(ChatBlock.Math(piece.text))
+                    ChatDiagramMath.Kind.Prose -> blocks.addAll(parseProse(piece.text))
+                }
+            }
+        }
+        return blocks
+    }
+
+    private fun parseProse(text: String): List<ChatBlock> {
         val normalized = ChatMarkdownLayout.normalize(text)
         if (normalized.isEmpty()) return emptyList()
         val lines = normalized.split('\n')
@@ -31,7 +51,7 @@ object ChatBlocks {
             }
             if (line.trimStart().startsWith("```")) {
                 val collected = collectFence(lines, index)
-                blocks.add(ChatBlock.Code(collected.text))
+                blocks.add(specialOrCode(collected.language, collected.text))
                 index = collected.next
                 continue
             }
@@ -93,8 +113,42 @@ object ChatBlocks {
         return blocks
     }
 
+    private fun specialOrCode(language: String, text: String): ChatBlock {
+        val unlabeled = language.isBlank()
+        if (ChatD2.isLanguage(language) || (unlabeled && ChatD2.looksLike(text))) return ChatBlock.Diagram(text)
+        if (ChatLatex.isLanguage(language) || (unlabeled && ChatLatex.looksLikeBlock(text))) return ChatBlock.Math(text)
+        return ChatBlock.Code(text)
+    }
+
+    private fun splitFences(source: String): List<FenceSegment> {
+        val segments = ArrayList<FenceSegment>()
+        val lines = source.split('\n')
+        val buf = ArrayList<String>()
+        var index = 0
+        fun flushProse() {
+            if (buf.isEmpty()) return
+            segments.add(FenceSegment(buf.joinToString("\n"), isCode = false, language = ""))
+            buf.clear()
+        }
+        while (index < lines.size) {
+            val line = lines[index]
+            if (line.trimStart().startsWith("```")) {
+                flushProse()
+                val language = line.trimStart().removePrefix("```").trim().takeWhile { !it.isWhitespace() }
+                val collected = collectFence(lines, index)
+                segments.add(FenceSegment(collected.text, isCode = true, language = language))
+                index = collected.next
+                continue
+            }
+            buf.add(line)
+            index++
+        }
+        flushProse()
+        return segments
+    }
+
     fun inlineRuns(raw: String): List<TextRun> {
-        val text = textLink.replace(imageLink.replace(raw, "$1"), "$1")
+        val text = textLink.replace(imageLink.replace(ChatLatex.prettyInline(raw), "$1"), "$1")
         val runs = ArrayList<TextRun>()
         val plain = StringBuilder()
         var index = 0
@@ -186,6 +240,7 @@ object ChatBlocks {
     }
 
     private fun collectFence(lines: List<String>, start: Int): Collected {
+        val language = lines[start].trimStart().removePrefix("```").trim().takeWhile { !it.isWhitespace() }
         val body = ArrayList<String>()
         var index = start + 1
         while (index < lines.size && !lines[index].trimStart().startsWith("```")) {
@@ -193,7 +248,7 @@ object ChatBlocks {
             index++
         }
         val next = if (index < lines.size) index + 1 else index
-        return Collected(body.joinToString("\n").trimEnd(), emptyList(), next)
+        return Collected(body.joinToString("\n").trimEnd(), emptyList(), next, language)
     }
 
     private fun collectWhile(lines: List<String>, start: Int, take: (String) -> Boolean): Collected {
@@ -206,7 +261,14 @@ object ChatBlocks {
         return Collected("", taken, index)
     }
 
-    private data class Collected(val text: String, val lines: List<String>, val next: Int)
+    private data class Collected(
+        val text: String,
+        val lines: List<String>,
+        val next: Int,
+        val language: String = "",
+    )
+
+    private data class FenceSegment(val text: String, val isCode: Boolean, val language: String)
 }
 
 sealed class ChatBlock {
@@ -217,6 +279,8 @@ sealed class ChatBlock {
     data class NumberList(val items: List<String>) : ChatBlock()
     data class Table(val headers: List<String>, val rows: List<List<String>>) : ChatBlock()
     data class Code(val text: String) : ChatBlock()
+    data class Diagram(val text: String) : ChatBlock()
+    data class Math(val text: String) : ChatBlock()
     data class Quote(val lines: List<String>) : ChatBlock()
     data object Rule : ChatBlock()
 }

@@ -1,0 +1,66 @@
+package com.localcompanion.mini.chat
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ChatDiagramMathTest {
+    private val jammedD2 =
+        "# なぜなぜ分析の因果推移と解決への道# スタイル定義style symptom fill:#fcc, stroke:#333, stroke-width:2pxstyle cause_minor fill:#ffeb99, stroke:#888, shape=ellipsestyle root_cause fill:#ff6347, stroke:#b00, shape=rectangle, padding:10pxstyle solution fill:#aaffaa, stroke:#008000, shape=rounded, padding:10px# --- STEP1: 現象の定義 (Symptoms) ---subgraph 現状の課題（Symptom / 現象）A[\"頻繁な金型トラブル発生\"]:::symptomB[\"手動でのサビ取り・清掃に多大な時間が必要\"]:::symptomend# --- STEP2: なぜ？を繰り返す (Why Analysis) ---A -> C[\"使用後の洗浄/乾燥が不十分である\"]:::cause_minorC -> D[\"手順や管理方法にバラつきがある\"]:::cause_minorD -> E[\"作業者が判断で対応しており、仕組みがない\"]:::cause_minorE -> F[\"予防保全の考え方が浸透していない\"]:::root_cause# Bについても同様の原因が流れるB -> CC -> DD -> G[\"マニュアル/チェックリストが存在しない\"]:::cause_minorG -> H[\"業務プロセスが属人化している\"]:::root_cause# --- STEP3: 真因の特定と対策へ繋げる (Root Cause & Solutions) ---F --> I[\"真因：対症療法型の保守体制であり、リスク予測ができていないこと\"]:::root_causeH --> J[\"真因：標準化された「予知保全」プロトコルが存在しないこと\"]:::root_causeI --> K1[\"アクション1: 防錆・乾燥SOP（標準作業手順）の義務化\"]:::solutionI --> K2[\"アクション2: 環境監視アラートシステムの導入（湿度など）\"]:::solutionJ --> L1[\"アクション3: トラブルログの自動収集・データ分析基盤構築\"]:::solution"
+
+    @Test
+    fun jammedD2_becomesDiagramWithLabels() {
+        val blocks = ChatBlocks.parse("図です。\n$jammedD2\n読み方です。")
+        val diagrams = blocks.filterIsInstance<ChatBlock.Diagram>()
+        assertTrue(diagrams.isNotEmpty())
+        val labels = diagrams.flatMap { ChatD2.parse(it.text).nodes.map { node -> node.label } }
+        assertTrue(labels.contains("頻繁な金型トラブル発生"))
+        assertTrue(labels.contains("予防保全の考え方が浸透していない"))
+        assertTrue(labels.contains("アクション3: トラブルログの自動収集・データ分析基盤構築"))
+        assertTrue(blocks.any { it is ChatBlock.Prose && it.text.contains("読み方です") })
+    }
+
+    @Test
+    fun fencedD2_isDiagramNotCode() {
+        val blocks = ChatBlocks.parse("```d2\nA[\"開始\"]\nA -> B[\"終わり\"]\n```")
+        assertTrue(blocks.single() is ChatBlock.Diagram)
+    }
+
+    @Test
+    fun brokenLatexDocument_becomesPrettyFormula() {
+        val raw = """
+            公式です。
+            \documentclass { article }
+            \begin { document }
+            \[E = mc^2\]
+            \end { document }
+        """.trimIndent()
+        val blocks = ChatBlocks.parse(raw)
+        val math = blocks.filterIsInstance<ChatBlock.Math>().single()
+        val pretty = ChatLatex.toPrettyBlock(math.text)
+        assertTrue(pretty.contains("E = mc²"))
+        assertFalse(pretty.contains("documentclass"))
+    }
+
+    @Test
+    fun inlineFormula_becomesSuperscript() {
+        val runs = ChatBlocks.inlineRuns("答えは \$E=mc^2\$ です")
+        val joined = runs.joinToString("") { it.text }
+        assertTrue(joined.contains("E=mc²"))
+        assertFalse(joined.contains("^2"))
+    }
+
+    @Test
+    fun price_staysPlain() {
+        val joined = ChatBlocks.inlineRuns("値段は \$100 です").joinToString("") { it.text }
+        assertEquals("値段は \$100 です", joined)
+    }
+
+    @Test
+    fun bullets_stillParseAfterDiagramSplit() {
+        val blocks = ChatBlocks.parse("まとめました。*お話し相手*情報の整理")
+        val list = blocks.filterIsInstance<ChatBlock.BulletList>().single()
+        assertEquals(listOf("お話し相手", "情報の整理"), list.items)
+    }
+}

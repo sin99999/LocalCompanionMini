@@ -55,6 +55,8 @@ fun ChatMessageBody(text: String, style: TextStyle, modifier: Modifier = Modifie
                 is ChatBlock.NumberList -> ItemList(block.items, numbered = true, style = style)
                 is ChatBlock.Table -> TableBlock(block, style)
                 is ChatBlock.Code -> CodeBlock(block.text, style)
+                is ChatBlock.Diagram -> ChatDiagramBlock(block.text, style)
+                is ChatBlock.Math -> ChatMathBlock(block.text, style)
                 is ChatBlock.Quote -> QuoteBlock(block.lines, style)
                 ChatBlock.Rule -> HorizontalDivider(Modifier.padding(vertical = 8.dp))
             }

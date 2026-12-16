@@ -114,37 +114,36 @@ object ChatBlocks {
     }
 
     private fun specialOrCode(language: String, text: String): ChatBlock {
-        val unlabeled = language.isBlank()
-        if (ChatD2.isLanguage(language) || (unlabeled && ChatD2.looksLike(text))) return ChatBlock.Diagram(text)
-        if (ChatLatex.isLanguage(language) || (unlabeled && ChatLatex.looksLikeBlock(text))) return ChatBlock.Math(text)
+        val lang = language.takeWhile { it.isLetterOrDigit() || it == '-' }
+        val unlabeled = lang.isBlank()
+        if (ChatD2.isLanguage(lang) || (unlabeled && ChatD2.looksLike(text))) return ChatBlock.Diagram(text)
+        if (ChatLatex.isLanguage(lang) ||
+            (ChatLatex.looksLikeBlock(text) && (unlabeled || text.contains("\\documentclass") || text.contains("\\begin{document}")))
+        ) return ChatBlock.Math(text)
         return ChatBlock.Code(text)
     }
 
     private fun splitFences(source: String): List<FenceSegment> {
         val segments = ArrayList<FenceSegment>()
-        val lines = source.split('\n')
-        val buf = ArrayList<String>()
+        val fence = Regex("""```([^\n`]*)\n?([\s\S]*?)(?:```|$)""")
         var index = 0
-        fun flushProse() {
-            if (buf.isEmpty()) return
-            segments.add(FenceSegment(buf.joinToString("\n"), isCode = false, language = ""))
-            buf.clear()
-        }
-        while (index < lines.size) {
-            val line = lines[index]
-            if (line.trimStart().startsWith("```")) {
-                flushProse()
-                val language = line.trimStart().removePrefix("```").trim().takeWhile { !it.isWhitespace() }
-                val collected = collectFence(lines, index)
-                segments.add(FenceSegment(collected.text, isCode = true, language = language))
-                index = collected.next
-                continue
+        for (match in fence.findAll(source)) {
+            if (match.range.first > index) {
+                val prose = source.substring(index, match.range.first)
+                if (prose.isNotEmpty()) segments.add(FenceSegment(prose, isCode = false, language = ""))
             }
-            buf.add(line)
-            index++
+            val info = match.groupValues[1].trim()
+            val lang = info.takeWhile { it.isLetterOrDigit() || it == '-' }
+            val lead = info.removePrefix(lang).trim()
+            val body = listOf(lead, match.groupValues[2].trim('\n')).filter { it.isNotEmpty() }.joinToString("\n")
+            segments.add(FenceSegment(body, isCode = true, language = lang))
+            index = match.range.last + 1
         }
-        flushProse()
-        return segments
+        if (index < source.length) {
+            val prose = source.substring(index)
+            if (prose.isNotEmpty()) segments.add(FenceSegment(prose, isCode = false, language = ""))
+        }
+        return segments.ifEmpty { listOf(FenceSegment(source, isCode = false, language = "")) }
     }
 
     fun inlineRuns(raw: String): List<TextRun> {

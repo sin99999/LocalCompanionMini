@@ -8,7 +8,7 @@ object ChatDiagramMath {
     data class Piece(val kind: Kind, val text: String)
 
     private val latexDocument = Regex(
-        """\\documentclass\s*\{[\s\S]*?\\end\s*\{\s*document\s*\}""",
+        """\\(?:documentclass\s*\{|begin\s*\{\s*document\s*\})[\s\S]*?(?:\\end\s*\{\s*document\s*\}|$)""",
         RegexOption.IGNORE_CASE,
     )
     private val nodeLine = Regex("""^[A-Za-z][\w]*\s*\[""")

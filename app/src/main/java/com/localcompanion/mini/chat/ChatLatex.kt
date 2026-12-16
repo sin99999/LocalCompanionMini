@@ -5,21 +5,27 @@ package com.localcompanion.mini.chat
  * 保存した本文は変えない。TeX 本体は使わない。
  */
 object ChatLatex {
-    private val commandBrace = Regex("""\\(documentclass|usepackage|section\*?|begin|end|item|text|mathrm)\s*\{""")
+    private val commandBrace = Regex("""\\(documentclass|usepackage|section\*?|subsection\*?|subsubsection\*?|begin|end|item|text|mathrm|label|title|author|date|geometry)\s*\{""")
     private val braceSpace = Regex("""\{\s*([^{}]*?)\s*\}""")
     private val displayMath = Regex("""\$\$([\s\S]+?)\$\$""")
-    private val bracketMath = Regex("""\\\[([\s\S]+?)\\]""")
-    private val inlineMath = Regex("""\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\]|\\\(([\s\S]+?)\\\)|(?<!\$)\$(?!\$)([^$\n]+?)\$(?!\$)""")
-    private val textCommand = Regex("""\\(?:text|mathrm)\{([^}]*)\}""")
-    private val frac = Regex("""\\frac\{([^{}]+)\}\{([^{}]+)\}""")
+    private val bracketMath = Regex("""\\\[([\s\S]+?)(?:\\]|\\\\(?=[\p{IsHiragana}\p{IsKatakana}\p{IsHan}]|$))""")
+    private val inlineMath = Regex("""\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)(?:\\]|\\\\(?=[\p{IsHiragana}\p{IsKatakana}\p{IsHan}]|$))|\\\(([\s\S]+?)\\\)|(?<!\$)\$(?!\$)([^$\n]+?)\$(?!\$)""")
+    private val textCommand = Regex("""\\(?:text|mathrm|mathbf|mathit|operatorname)\{([^{}]*)\}""")
+    private val wrapCommand = Regex("""\\(?:mathbb|mathfrak|mathcal|mathrm|mathbf|mathit|dot|hat|tilde|bar|vec)\{([^{}]*)\}""")
     private val superScript = Regex("""\^(\{[^{}]+\}|[A-Za-z0-9])""")
     private val subScript = Regex("""_(\{[^{}]+\}|[A-Za-z0-9])""")
     private val letterOnly = Regex("""^[A-Za-z][A-Za-z0-9]*$""")
-    private val documentBody = Regex("""\\begin\{document\}([\s\S]*?)\\end\{document\}""")
-    private val preamble = Regex("""\\(?:documentclass|usepackage)\{[^}]*\}""")
-    private val section = Regex("""\\section\*?\{([^}]*)\}""")
-    private val item = Regex("""\\item\s+([^\n\\]+)""")
+    private val documentBody = Regex("""\\begin\{document\}([\s\S]*?)(?:\\end\{document\}|$)""")
+    private val preamble = Regex("""\\(?:documentclass|usepackage|geometry|title|author|date)(?:\[[^]]*])?\{[^}]*\}|\\maketitle\b""")
+    private val commandBreak = Regex("""(?<!\\)(?=\\(?:documentclass|usepackage|geometry|title|author|date|maketitle|begin|end|section\*?|subsection\*?|subsubsection\*?|item|label|\[))""")
+    private val missingSlash = Regex("""(?<!\\)\b(documentclass|usepackage|begin|end|section\*?|subsection\*?|subsubsection\*?)\s*\{""")
     private val env = Regex("""\\(?:begin|end)\{[^}]+\}""")
+    private val label = Regex("""\\label\{[^}]*\}""")
+    private val lineComment = Regex("""(?m)(?<!\\)%.*$""")
+    private val leftoverCommand = Regex("""\\[A-Za-z]+""")
+    private val heading = Regex("""\\(?:section|subsection|subsubsection)\*?\{""")
+    private val item = Regex("""\\item\s+([^\n\\]+)""")
+    private val equationEnv = Regex("""\\begin\{(?:equation|align)\*?\}([\s\S]*?)\\end\{(?:equation|align)\*?\}""")
 
     fun isLanguage(language: String?): Boolean {
         if (language == null) return false
@@ -31,6 +37,8 @@ object ChatLatex {
         val t = repair(text)
         return t.contains("\\documentclass") ||
             t.contains("\\begin{document}") ||
+            t.contains("\\usepackage") ||
+            t.contains("\\subsection") ||
             displayMath.containsMatchIn(t) ||
             bracketMath.containsMatchIn(t)
     }
@@ -38,8 +46,12 @@ object ChatLatex {
     fun repair(text: String?): String {
         if (text.isNullOrBlank()) return ""
         var t = text.replace("\r\n", "\n").replace('\r', '\n')
+        t = t.replace("\\\\[", "\\[").replace("\\\\]", "\\]")
+        t = missingSlash.replace(t) { "\\" + it.groupValues[1] + "{" }
+        t = commandBreak.replace(t, "\n")
         t = commandBrace.replace(t) { "\\" + it.groupValues[1] + "{" }
         t = braceSpace.replace(t) { "{" + it.groupValues[1] + "}" }
+        t = lineComment.replace(t, "")
         return t.trim()
     }
 
@@ -50,18 +62,18 @@ object ChatLatex {
         val doc = documentBody.find(body)
         if (doc != null) body = doc.groupValues[1]
         body = preamble.replace(body, "")
+        body = label.replace(body, "")
         val out = ArrayList<String>()
         var index = 0
-        val pieces = Regex("""\\section\*?\{([^}]*)\}|\\item\s+([^\n\\]+)|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\]""")
-        for (match in pieces.findAll(body)) {
-            if (match.range.first > index) appendProse(out, body.substring(index, match.range.first))
-            when {
-                match.groupValues[1].isNotEmpty() -> out.add(match.groupValues[1].trim())
-                match.groupValues[2].isNotEmpty() -> out.add("・ " + prettyInline(match.groupValues[2].trim()))
-                match.groupValues[3].isNotEmpty() -> out.add(toPrettyMath(match.groupValues[3]))
-                match.groupValues[4].isNotEmpty() -> out.add(toPrettyMath(match.groupValues[4]))
+        while (index < body.length) {
+            val next = nextPiece(body, index) ?: break
+            if (next.start > index) appendProse(out, body.substring(index, next.start))
+            when (next.kind) {
+                PieceKind.Heading -> out.add(prettyInline(next.text).ifBlank { next.text })
+                PieceKind.Item -> out.add("・ " + prettyInline(next.text))
+                PieceKind.Math -> out.add(toPrettyMath(next.text))
             }
-            index = match.range.last + 1
+            index = next.end
         }
         if (index < body.length) appendProse(out, body.substring(index))
         return out.joinToString("\n").trim()
@@ -80,22 +92,55 @@ object ChatLatex {
             index = match.range.last + 1
             used = true
         }
-        if (!used) return text
-        if (index < text.length) sb.append(text, index, text.length)
+        if (!used) return leftoverInline(text)
+        if (index < text.length) sb.append(leftoverInline(text.substring(index)))
         return sb.toString()
     }
 
     fun toPrettyMath(expr: String?): String {
         if (expr.isNullOrBlank()) return ""
         var t = expr.trim()
+        t = t.replace("&=", "=").replace("&", " ")
+        t = t.replace("\\\\", " ")
         t = textCommand.replace(t) { it.groupValues[1] }
+        t = unwrapCommands(t)
         t = t.replace("\\,", " ").replace("\\;", " ").replace("\\!", "")
         t = t.replace("\\left", "").replace("\\right", "")
         t = greekAndOps(t)
-        t = frac.replace(t) { m -> toPrettyMath(m.groupValues[1]) + "/" + toPrettyMath(m.groupValues[2]) }
+        t = replaceSqrt(t)
+        t = replaceFrac(t)
+        t = t.replace("\\int", "∫").replace("\\sum", "∑").replace("\\prod", "∏")
+        t = t.replace("\\{", "{").replace("\\}", "}")
         t = superScript.replace(t) { m -> superscript(stripBraces(m.groupValues[1])) }
         t = subScript.replace(t) { m -> subscript(stripBraces(m.groupValues[1])) }
-        return t
+        t = leftoverCommand.replace(t, "")
+        t = t.replace("{", "").replace("}", "")
+        return t.replace(Regex("""\s+"""), " ").trim()
+    }
+
+    private fun nextPiece(body: String, from: Int): Piece? {
+        var best: Piece? = null
+        fun consider(piece: Piece?) {
+            if (piece == null) return
+            if (best == null || piece.start < best!!.start) best = piece
+        }
+        heading.find(body, from)?.let { match ->
+            val group = readBrace(body, match.range.last)
+            if (group != null) consider(Piece(match.range.first, group.second + 1, PieceKind.Heading, group.first.trim()))
+        }
+        item.find(body, from)?.let { match ->
+            consider(Piece(match.range.first, match.range.last + 1, PieceKind.Item, match.groupValues[1].trim()))
+        }
+        displayMath.find(body, from)?.let { match ->
+            consider(Piece(match.range.first, match.range.last + 1, PieceKind.Math, match.groupValues[1]))
+        }
+        bracketMath.find(body, from)?.let { match ->
+            consider(Piece(match.range.first, match.range.last + 1, PieceKind.Math, match.groupValues[1]))
+        }
+        equationEnv.find(body, from)?.let { match ->
+            consider(Piece(match.range.first, match.range.last + 1, PieceKind.Math, match.groupValues[1]))
+        }
+        return best
     }
 
     private fun appendProse(out: MutableList<String>, text: String) {
@@ -103,15 +148,76 @@ object ChatLatex {
         if (trimmed.isEmpty()) return
         for (line in trimmed.split('\n')) {
             val row = line.trim()
-            if (row.isEmpty() || row.startsWith("\\")) continue
+            if (row.isEmpty()) continue
+            if (row.startsWith("\\") && !row.startsWith("\\[") && !row.startsWith("\\(") && !row.contains('$')) continue
             out.add(prettyInline(row))
         }
+    }
+
+    private fun leftoverInline(text: String): String {
+        if (!text.contains('\\')) return text
+        return toPrettyMath(text).ifBlank { text }
+    }
+
+    private fun unwrapCommands(text: String): String {
+        var t = text
+        repeat(6) {
+            val next = wrapCommand.replace(t) { it.groupValues[1] }
+            if (next == t) return t
+            t = next
+        }
+        return t
+    }
+
+    private fun replaceFrac(text: String): String {
+        var t = text
+        repeat(8) {
+            val at = t.indexOf("\\frac")
+            if (at < 0) return t
+            val first = readBrace(t, at + 4) ?: return t
+            val second = readBrace(t, first.second) ?: return t
+            t = t.substring(0, at) + toPrettyMath(first.first) + "/" + toPrettyMath(second.first) + t.substring(second.second + 1)
+        }
+        return t
+    }
+
+    private fun replaceSqrt(text: String): String {
+        var t = text
+        repeat(8) {
+            val at = t.indexOf("\\sqrt")
+            if (at < 0) return t
+            val group = readBrace(t, at + 4) ?: return t
+            t = t.substring(0, at) + "√(" + toPrettyMath(group.first) + ")" + t.substring(group.second + 1)
+        }
+        return t
+    }
+
+    private fun readBrace(text: String, from: Int): Pair<String, Int>? {
+        var i = from
+        while (i < text.length && text[i] != '{') i++
+        if (i >= text.length || text[i] != '{') return null
+        var depth = 0
+        val start = i + 1
+        while (i < text.length) {
+            when (text[i]) {
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) return text.substring(start, i) to i
+                }
+            }
+            i++
+        }
+        return null
     }
 
     private fun looksLikeMath(inner: String): Boolean {
         if (inner.isBlank()) return false
         if (inner.contains('\\') || inner.contains('^') || inner.contains('_') || inner.contains('=')) return true
-        return inner.length <= 24 && letterOnly.matches(inner)
+        if (inner.length <= 24 && letterOnly.matches(inner)) return true
+        return inner.length <= 32 && inner.any { it.isLetter() } && inner.all {
+            it.isLetterOrDigit() || it in " ,()[].+-/"
+        }
     }
 
     private fun firstGroup(match: MatchResult): String {
@@ -146,13 +252,23 @@ object ChatLatex {
         var t = text
         val map = listOf(
             "\\alpha" to "α", "\\beta" to "β", "\\gamma" to "γ", "\\delta" to "δ",
-            "\\theta" to "θ", "\\lambda" to "λ", "\\mu" to "μ", "\\pi" to "π",
-            "\\sigma" to "σ", "\\phi" to "φ", "\\omega" to "ω",
+            "\\epsilon" to "ε", "\\varepsilon" to "ε", "\\zeta" to "ζ", "\\eta" to "η",
+            "\\theta" to "θ", "\\lambda" to "λ", "\\mu" to "μ", "\\xi" to "ξ",
+            "\\pi" to "π", "\\rho" to "ρ", "\\sigma" to "σ", "\\tau" to "τ",
+            "\\phi" to "φ", "\\chi" to "χ", "\\psi" to "ψ", "\\omega" to "ω",
+            "\\Gamma" to "Γ", "\\Delta" to "Δ", "\\Theta" to "Θ", "\\Lambda" to "Λ",
+            "\\Xi" to "Ξ", "\\Pi" to "Π", "\\Sigma" to "Σ", "\\Phi" to "Φ",
+            "\\Psi" to "Ψ", "\\Omega" to "Ω",
             "\\times" to "×", "\\cdot" to "·", "\\pm" to "±", "\\leq" to "≦",
             "\\geq" to "≧", "\\neq" to "≠", "\\approx" to "≒", "\\infty" to "∞",
-            "\\rightarrow" to "→", "\\to" to "→",
+            "\\rightarrow" to "→", "\\to" to "→", "\\dots" to "…", "\\ldots" to "…",
+            "\\langle" to "⟨", "\\rangle" to "⟩", "\\partial" to "∂",
         )
         for ((key, value) in map) t = t.replace(key, value)
         return t
     }
+
+    private enum class PieceKind { Heading, Item, Math }
+
+    private data class Piece(val start: Int, val end: Int, val kind: PieceKind, val text: String)
 }

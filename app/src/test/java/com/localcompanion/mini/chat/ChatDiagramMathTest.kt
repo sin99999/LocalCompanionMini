@@ -66,6 +66,48 @@ class ChatDiagramMathTest {
     }
 
     @Test
+    fun jammedLatexFenceAfterProse_becomesPrettyFormula() {
+        val raw = """
+            修正版です。```latex\documentclass{article}
+            \usepackage[utf8]{inputenc}
+            \begin{document}
+            \subsection{曲線の全長}
+            \[ L(\gamma) = \int_a^b \sqrt{g_{ij}} \, dt \]
+            \end{document}
+            ```
+            以上です。
+        """.trimIndent()
+        val blocks = ChatBlocks.parse(raw)
+        val math = blocks.filterIsInstance<ChatBlock.Math>()
+        assertTrue(math.isNotEmpty())
+        val pretty = ChatLatex.toPrettyBlock(math.first().text)
+        assertTrue(pretty.contains("曲線の全長"))
+        assertTrue(pretty.contains("∫") || pretty.contains("L(γ)"))
+        assertFalse(pretty.contains("documentclass"))
+        assertTrue(blocks.any { it is ChatBlock.Prose && it.text.contains("以上です") })
+    }
+
+    @Test
+    fun jammedOneLineLatexFence_becomesPrettyFormula() {
+        val raw =
+            "修正版です。```latex\\documentclass{article} % 基本ドキュメントクラス\\usepackage[utf8]{inputenc}\\begin{document}\\subsection*{曲線の全長}\\[ ds^2 = g_{ij} \\, dx^i \\, dx^j \\]\\\\[ L(\\gamma) = \\int_a^b \\sqrt{g_{ij} \\left( \\frac{dx^i}{dt} \\right)} \\, dt \\\\この数式です。```"
+        val blocks = ChatBlocks.parse(raw)
+        val math = blocks.filterIsInstance<ChatBlock.Math>()
+        assertTrue(math.isNotEmpty())
+        val pretty = ChatLatex.toPrettyBlock(math.first().text)
+        assertTrue(pretty.contains("曲線の全長"))
+        assertTrue(pretty.contains("∫"))
+        assertTrue(pretty.contains("√") || pretty.contains("L(γ)"))
+        assertFalse(pretty.contains("documentclass"))
+        assertFalse(pretty.contains("\\frac"))
+        assertFalse(pretty.contains("\\["))
+        assertTrue(
+            blocks.any { it is ChatBlock.Prose && it.text.contains("この数式です") } ||
+                pretty.contains("この数式です"),
+        )
+    }
+
+    @Test
     fun inlineFormula_becomesSuperscript() {
         val runs = ChatBlocks.inlineRuns("答えは \$E=mc^2\$ です")
         val joined = runs.joinToString("") { it.text }

@@ -34,6 +34,16 @@ class ChatDiagramMathTest {
     }
 
     @Test
+    fun wrapLabel_keepsFullTextWithoutEllipsis() {
+        val label = "真因：対症療法型の保守体制であり、リスク予測ができていないこと"
+        val lines = ChatD2.wrapLabel(label, 11)
+        assertTrue(lines.size > 1)
+        assertEquals(label, lines.joinToString(""))
+        assertFalse(lines.any { it.contains("…") || it.contains("...") })
+        assertTrue(lines.all { it.length <= 11 })
+    }
+
+    @Test
     fun fencedD2_isDiagramNotCode() {
         val blocks = ChatBlocks.parse("```d2\nA[\"開始\"]\nA -> B[\"終わり\"]\n```")
         assertTrue(blocks.single() is ChatBlock.Diagram)

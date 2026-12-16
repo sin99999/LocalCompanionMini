@@ -102,6 +102,19 @@ object ChatD2 {
         return Graph(nodes.values.toList(), edges, fills)
     }
 
+    fun wrapLabel(label: String, charsPerLine: Int = 11): List<String> {
+        val text = label.trim()
+        if (text.isEmpty() || charsPerLine < 1) return listOf(text)
+        val lines = ArrayList<String>()
+        var index = 0
+        while (index < text.length) {
+            val end = (index + charsPerLine).coerceAtMost(text.length)
+            lines.add(text.substring(index, end))
+            index = end
+        }
+        return lines
+    }
+
     fun ranks(graph: Graph): Map<String, Int> {
         val ranks = graph.nodes.associate { it.id to 0 }.toMutableMap()
         var changed = true

@@ -16,6 +16,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -27,9 +28,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.localcompanion.mini.chat.ChatD2
 import com.localcompanion.mini.chat.ChatLatex
 import kotlin.math.roundToInt
@@ -57,16 +58,37 @@ fun ChatDiagramBlock(text: String, style: TextStyle) {
     val byRank = remember(graph, ranks) {
         (0 until rankCount).map { rank -> graph.nodes.filter { ranks[it.id] == rank } }
     }
-    val nodeW = 176.dp
-    val nodeH = 64.dp
+    val nodeW = 200.dp
+    val charsPerLine = 11
+    val lineH = 18.dp
+    val minNodeH = 52.dp
     val gapX = 16.dp
     val gapY = 44.dp
     val pad = 12.dp
+    val wrapped = remember(graph) {
+        graph.nodes.associate { node -> node.id to ChatD2.wrapLabel(node.label, charsPerLine) }
+    }
+    val nodeHeights = remember(wrapped) {
+        graph.nodes.associate { node ->
+            val lines = wrapped[node.id]?.size ?: 1
+            node.id to maxOf(minNodeH, lineH * lines + 16.dp)
+        }
+    }
+    val rankHeights = remember(byRank, nodeHeights) {
+        byRank.map { row -> row.maxOfOrNull { nodeHeights[it.id] ?: minNodeH } ?: minNodeH }
+    }
     val maxCols = (byRank.maxOfOrNull { it.size } ?: 1).coerceAtLeast(1)
     val boardW = pad * 2 + nodeW * maxCols + gapX * (maxCols - 1).coerceAtLeast(0)
-    val boardH = pad * 2 + nodeH * rankCount + gapY * (rankCount - 1).coerceAtLeast(0)
+    val boardH = pad * 2 + rankHeights.fold(0.dp) { sum, height -> sum + height } +
+        gapY * (rankCount - 1).coerceAtLeast(0)
     val density = LocalDensity.current
     val line = MaterialTheme.colorScheme.onSurface
+    val labelStyle = style.copy(
+        color = Color(0xFF1A1A1A),
+        textAlign = TextAlign.Center,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+    )
 
     Box(
         Modifier
@@ -79,19 +101,24 @@ fun ChatDiagramBlock(text: String, style: TextStyle) {
         Box(Modifier.width(boardW).height(boardH)) {
             Canvas(Modifier.matchParentSize()) {
                 val positions = HashMap<String, Offset>()
+                val heights = HashMap<String, Float>()
+                var y = pad.toPx()
                 byRank.forEachIndexed { rank, row ->
+                    val rowH = rankHeights[rank].toPx()
                     val rowW = nodeW.toPx() * row.size + gapX.toPx() * (row.size - 1).coerceAtLeast(0)
                     val startX = pad.toPx() + ((boardW.toPx() - pad.toPx() * 2 - rowW) / 2f).coerceAtLeast(0f)
-                    val y = pad.toPx() + rank * (nodeH.toPx() + gapY.toPx())
                     row.forEachIndexed { index, node ->
                         positions[node.id] = Offset(startX + index * (nodeW.toPx() + gapX.toPx()), y)
+                        heights[node.id] = rowH
                     }
+                    y += rowH + gapY.toPx()
                 }
                 graph.edges.forEach { edge ->
                     val a = positions[edge.from] ?: return@forEach
                     val b = positions[edge.to] ?: return@forEach
+                    val fromH = heights[edge.from] ?: return@forEach
                     val x1 = a.x + nodeW.toPx() / 2f
-                    val y1 = a.y + nodeH.toPx()
+                    val y1 = a.y + fromH
                     val x2 = b.x + nodeW.toPx() / 2f
                     val y2 = b.y
                     val mid = (y1 + y2) / 2f
@@ -110,39 +137,46 @@ fun ChatDiagramBlock(text: String, style: TextStyle) {
                 }
                 graph.nodes.forEach { node ->
                     val p = positions[node.id] ?: return@forEach
+                    val h = heights[node.id] ?: return@forEach
                     drawRoundRect(
                         color = fillFor(node.style, graph.fills),
                         topLeft = p,
-                        size = Size(nodeW.toPx(), nodeH.toPx()),
+                        size = Size(nodeW.toPx(), h),
                         cornerRadius = CornerRadius(16f, 16f),
                     )
                     drawRoundRect(
                         color = line,
                         topLeft = p,
-                        size = Size(nodeW.toPx(), nodeH.toPx()),
+                        size = Size(nodeW.toPx(), h),
                         cornerRadius = CornerRadius(16f, 16f),
                         style = Stroke(width = 2f),
                     )
                 }
             }
+            var yDp = pad
             byRank.forEachIndexed { rank, row ->
+                val rowH = rankHeights[rank]
                 val rowW = with(density) { nodeW.toPx() * row.size + gapX.toPx() * (row.size - 1).coerceAtLeast(0) }
                 val startX = with(density) { pad.toPx() } + ((with(density) { boardW.toPx() } - with(density) { pad.toPx() } * 2 - rowW) / 2f).coerceAtLeast(0f)
-                val y = with(density) { pad.toPx() + rank * (nodeH.toPx() + gapY.toPx()) }
+                val y = with(density) { yDp.toPx() }
                 row.forEachIndexed { index, node ->
                     val x = startX + index * with(density) { nodeW.toPx() + gapX.toPx() }
-                    Text(
-                        text = node.label,
-                        style = style.copy(color = Color(0xFF1A1A1A), textAlign = TextAlign.Center),
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
+                    val lines = wrapped[node.id].orEmpty()
+                    Box(
                         modifier = Modifier
                             .offset { IntOffset(x.roundToInt(), y.roundToInt()) }
                             .width(nodeW)
-                            .height(nodeH)
+                            .height(rowH)
                             .padding(horizontal = 8.dp, vertical = 8.dp),
-                    )
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = lines.joinToString("\n").ifBlank { node.label },
+                            style = labelStyle,
+                        )
+                    }
                 }
+                yDp += rowH + gapY
             }
         }
     }

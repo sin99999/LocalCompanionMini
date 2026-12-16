@@ -25,14 +25,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.localcompanion.mini.chat.ChatD2
 import com.localcompanion.mini.chat.ChatLatex
+import com.localcompanion.mini.chat.MathLetterRun
 import kotlin.math.roundToInt
 
 @Composable
@@ -185,18 +190,36 @@ fun ChatDiagramBlock(text: String, style: TextStyle) {
 @Composable
 fun ChatMathBlock(text: String, style: TextStyle) {
     val pretty = remember(text) { ChatLatex.toPrettyBlock(text).ifBlank { ChatLatex.toPrettyMath(text) } }
+    val formulaOnly = pretty.isNotBlank() && pretty.none { it.isCjk() }
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(8.dp),
         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
     ) {
         Text(
-            text = pretty.ifBlank { "…" },
-            style = style.copy(textAlign = TextAlign.Start),
+            text = mathAnnotated(pretty.ifBlank { "…" }),
+            style = style.copy(
+                fontFamily = FontFamily.Serif,
+                fontSize = style.fontSize * 1.15f,
+                textAlign = if (formulaOnly) TextAlign.Center else TextAlign.Start,
+            ),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
         )
     }
 }
+
+internal fun mathAnnotated(text: String) = buildAnnotatedString {
+    ChatLatex.mathLetterRuns(text).forEach { run: MathLetterRun ->
+        if (run.italic) {
+            withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(run.text) }
+        } else {
+            append(run.text)
+        }
+    }
+}
+
+private fun Char.isCjk(): Boolean =
+    this in '\u3040'..'\u30ff' || this in '\u4e00'..'\u9fff'
 
 private fun fillFor(style: String, fills: Map<String, String>): Color {
     val declared = fills[style]

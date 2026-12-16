@@ -119,6 +119,32 @@ class ChatDiagramMathTest {
     }
 
     @Test
+    fun storedEmc2Reply_marksMathForLcLook() {
+        val raw = javaClass.classLoader!!.getResource("emc2-540.txt")!!.readText()
+        val blocks = ChatBlocks.parse(raw)
+        val math = blocks.filterIsInstance<ChatBlock.Math>()
+        assertTrue(math.isNotEmpty())
+        val pretty = ChatLatex.toPrettyBlock(math.first().text).ifBlank { ChatLatex.toPrettyMath(math.first().text) }
+        assertEquals("E = mc²", pretty)
+        val letters = ChatLatex.mathLetterRuns(pretty)
+        assertTrue(letters.any { it.italic && it.text == "E" })
+        assertFalse(letters.any { it.italic && it.text.contains("mc") })
+        val heading = blocks.filterIsInstance<ChatBlock.Heading>().first { it.text.contains("mc") }
+        val headingRuns = ChatBlocks.inlineRuns(heading.text)
+        assertTrue(headingRuns.any { it.math && it.text.contains("E = mc²") })
+        val prose = blocks.filterIsInstance<ChatBlock.Prose>().first()
+        val proseRuns = ChatBlocks.inlineRuns(prose.text)
+        assertTrue(proseRuns.any { it.math && it.text.contains("E=mc²") })
+    }
+
+    @Test
+    fun inlineFormula_isMathRun() {
+        val runs = ChatBlocks.inlineRuns("答えは \$E=mc^2\$ です")
+        assertTrue(runs.any { it.math && it.text.contains("E=mc²") })
+        assertTrue(runs.any { !it.math && it.text.contains("答えは") })
+    }
+
+    @Test
     fun storedEulerReply_dropsLeftoverDollars() {
         val raw = javaClass.classLoader!!.getResource("euler-536.txt")!!.readText()
         val blocks = ChatBlocks.parse(raw)
@@ -181,8 +207,10 @@ class ChatDiagramMathTest {
 
     @Test
     fun price_staysPlain() {
-        val joined = ChatBlocks.inlineRuns("値段は \$100 です").joinToString("") { it.text }
+        val runs = ChatBlocks.inlineRuns("値段は \$100 です")
+        val joined = runs.joinToString("") { it.text }
         assertEquals("値段は \$100 です", joined)
+        assertFalse(runs.any { it.math })
     }
 
     @Test

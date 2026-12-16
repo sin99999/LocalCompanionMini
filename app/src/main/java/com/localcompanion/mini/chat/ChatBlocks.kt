@@ -147,7 +147,21 @@ object ChatBlocks {
     }
 
     fun inlineRuns(raw: String): List<TextRun> {
-        val text = textLink.replace(imageLink.replace(ChatLatex.prettyInline(raw), "$1"), "$1")
+        val runs = ArrayList<TextRun>()
+        for (piece in ChatLatex.splitPrettyInline(raw)) {
+            if (piece.math) {
+                if (piece.text.isNotEmpty()) {
+                    runs.add(TextRun(piece.text, bold = false, code = false, math = true))
+                }
+                continue
+            }
+            runs.addAll(markdownRuns(piece.text))
+        }
+        return runs.ifEmpty { listOf(TextRun("", bold = false, code = false)) }
+    }
+
+    private fun markdownRuns(raw: String): List<TextRun> {
+        val text = textLink.replace(imageLink.replace(raw, "$1"), "$1")
         val runs = ArrayList<TextRun>()
         val plain = StringBuilder()
         var index = 0
@@ -183,7 +197,7 @@ object ChatBlocks {
             index++
         }
         flush()
-        return runs.ifEmpty { listOf(TextRun("", bold = false, code = false)) }
+        return runs
     }
 
     private fun isProseLine(line: String): Boolean {
@@ -286,4 +300,4 @@ sealed class ChatBlock {
 
 data class ChoiceItem(val marker: String, val text: String)
 
-data class TextRun(val text: String, val bold: Boolean, val code: Boolean)
+data class TextRun(val text: String, val bold: Boolean, val code: Boolean, val math: Boolean = false)

@@ -79,22 +79,55 @@ object ChatLatex {
         return out.joinToString("\n").trim()
     }
 
-    fun prettyInline(text: String): String {
-        if (text.isEmpty() || (!text.contains('$') && !text.contains('\\'))) return text
-        val sb = StringBuilder()
+    fun prettyInline(text: String): String =
+        splitPrettyInline(text).joinToString("") { it.text }
+
+    fun splitPrettyInline(text: String): List<PrettyPiece> {
+        if (text.isEmpty() || (!text.contains('$') && !text.contains('\\'))) {
+            return listOf(PrettyPiece(text, math = false))
+        }
+        val out = ArrayList<PrettyPiece>()
         var index = 0
         var used = false
         for (match in inlineMath.findAll(text)) {
             val inner = firstGroup(match)
             if (!looksLikeMath(inner) && match.value.startsWith('$')) continue
-            if (match.range.first > index) sb.append(leftoverInline(text.substring(index, match.range.first)))
-            sb.append(toPrettyMath(inner))
+            if (match.range.first > index) addLeftover(out, text.substring(index, match.range.first))
+            out.add(PrettyPiece(toPrettyMath(inner), math = true))
             index = match.range.last + 1
             used = true
         }
-        if (!used) return leftoverInline(text)
-        if (index < text.length) sb.append(leftoverInline(text.substring(index)))
-        return sb.toString()
+        if (!used) {
+            addLeftover(out, text)
+            return out.ifEmpty { listOf(PrettyPiece(text, math = false)) }
+        }
+        if (index < text.length) addLeftover(out, text.substring(index))
+        return out
+    }
+
+    fun mathLetterRuns(text: String): List<MathLetterRun> {
+        if (text.isEmpty()) return emptyList()
+        val out = ArrayList<MathLetterRun>()
+        val plain = StringBuilder()
+        fun flush() {
+            if (plain.isEmpty()) return
+            out.add(MathLetterRun(plain.toString(), italic = false))
+            plain.clear()
+        }
+        for (i in text.indices) {
+            val ch = text[i]
+            val isolated = ch in 'A'..'Z' || ch in 'a'..'z'
+            val leftOk = i == 0 || text[i - 1] !in 'A'..'Z' && text[i - 1] !in 'a'..'z'
+            val rightOk = i == text.lastIndex || text[i + 1] !in 'A'..'Z' && text[i + 1] !in 'a'..'z'
+            if (isolated && leftOk && rightOk) {
+                flush()
+                out.add(MathLetterRun(ch.toString(), italic = true))
+            } else {
+                plain.append(ch)
+            }
+        }
+        flush()
+        return out
     }
 
     fun toPrettyMath(expr: String?): String {
@@ -158,6 +191,12 @@ object ChatLatex {
     private fun leftoverInline(text: String): String {
         if (!text.contains('\\')) return text
         return toPrettyMath(text).ifBlank { text }
+    }
+
+    private fun addLeftover(out: MutableList<PrettyPiece>, text: String) {
+        val pretty = leftoverInline(text)
+        if (pretty.isEmpty()) return
+        out.add(PrettyPiece(pretty, math = pretty != text && text.contains('\\')))
     }
 
     private fun unwrapCommands(text: String): String {
@@ -275,3 +314,7 @@ object ChatLatex {
 
     private data class Piece(val start: Int, val end: Int, val kind: PieceKind, val text: String)
 }
+
+data class PrettyPiece(val text: String, val math: Boolean)
+
+data class MathLetterRun(val text: String, val italic: Boolean)

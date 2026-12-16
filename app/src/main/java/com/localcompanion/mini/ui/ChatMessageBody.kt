@@ -23,11 +23,13 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.localcompanion.mini.chat.ChatBlock
 import com.localcompanion.mini.chat.ChatBlocks
+import com.localcompanion.mini.chat.ChatLatex
 import com.localcompanion.mini.chat.ChoiceItem
 
 @Composable
@@ -174,7 +176,7 @@ private fun QuoteBlock(lines: List<String>, style: TextStyle) {
 @Composable
 private fun InlineText(text: String, style: TextStyle, modifier: Modifier = Modifier) {
     val runs = ChatBlocks.inlineRuns(text)
-    val plain = runs.size == 1 && !runs[0].bold && !runs[0].code
+    val plain = runs.size == 1 && !runs[0].bold && !runs[0].code && !runs[0].math
     if (plain) {
         Text(runs[0].text, style = style, modifier = modifier)
         return
@@ -183,6 +185,20 @@ private fun InlineText(text: String, style: TextStyle, modifier: Modifier = Modi
         text = buildAnnotatedString {
             runs.forEach { run ->
                 when {
+                    run.math -> withStyle(
+                        SpanStyle(
+                            fontFamily = FontFamily.Serif,
+                            fontSize = style.fontSize * 1.05f,
+                        ),
+                    ) {
+                        ChatLatex.mathLetterRuns(run.text).forEach { letter ->
+                            if (letter.italic) {
+                                withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(letter.text) }
+                            } else {
+                                append(letter.text)
+                            }
+                        }
+                    }
                     run.bold -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(run.text) }
                     run.code -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(run.text) }
                     else -> append(run.text)

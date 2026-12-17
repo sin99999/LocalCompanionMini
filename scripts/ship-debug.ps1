@@ -1,11 +1,43 @@
 ﻿# Review → test → assembleDebug → copy APK to phone Download.
 param(
     [string] $PhoneName = $env:ANDROID_MTP_PHONE_NAME,
-    [switch] $SkipCopy
+    [switch] $SkipCopy,
+    [switch] $DiscoverPhone
 )
+
+function Get-ChildByName($folder, [string[]] $names) {
+    if (-not $folder) { return $null }
+    foreach ($item in @($folder.Items())) {
+        foreach ($n in $names) {
+            if ($item.Name -eq $n) { return $item }
+        }
+    }
+    return $null
+}
+
+function Get-ConnectedMtpPhoneNames {
+    $shell = New-Object -ComObject Shell.Application
+    $computer = $shell.NameSpace(17)
+    if (-not $computer) { return @() }
+    $found = @()
+    foreach ($item in @($computer.Items())) {
+        $storage = Get-ChildByName $item.GetFolder @('内部共有ストレージ', 'Internal shared storage', 'Phone')
+        if (-not $storage) { continue }
+        $download = Get-ChildByName $storage.GetFolder @('Download', 'Downloads', 'ダウンロード')
+        if ($download) { $found += $item.Name }
+    }
+    return $found
+}
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+
+if ($DiscoverPhone) {
+    $listed = @(Get-ConnectedMtpPhoneNames)
+    if ($listed.Count -eq 0) { Write-Output 'none' } else { $listed | ForEach-Object { Write-Output $_ } }
+    exit 0
+}
+
 Set-Location $root
 
 if ([string]::IsNullOrWhiteSpace($env:JAVA_HOME)) {
@@ -46,8 +78,17 @@ if ($SkipCopy) {
 }
 
 if ([string]::IsNullOrWhiteSpace($PhoneName)) {
-    Write-Host "Built $apk. Pass -PhoneName '<device name>' or set ANDROID_MTP_PHONE_NAME to copy over MTP."
-    exit 0
+    $connected = @(Get-ConnectedMtpPhoneNames)
+    if ($connected.Count -eq 1) {
+        $PhoneName = $connected[0]
+        Write-Host "MTP phone: $PhoneName"
+    } elseif ($connected.Count -eq 0) {
+        Write-Host "Built $apk. No MTP phone with a Download folder is under This PC. APK was not copied."
+        exit 0
+    } else {
+        Write-Host "Built $apk. More than one MTP phone is under This PC ($($connected -join ', ')). APK was not copied."
+        exit 0
+    }
 }
 
 Write-Host '== copy to phone Download =='

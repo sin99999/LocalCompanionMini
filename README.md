@@ -78,7 +78,7 @@ gradlew.bat assembleDebug
 
 成果物は `app/build/outputs/apk/debug/app-debug.apk` です。ビルドが通ったことは、端末で使えることではありません。`assembleDebug` で作った APK と、Releases の APK は署名が違います。入れ替えには、一度削除が要ります。削除すると、端末内の接続情報も消えます。
 
-PC では `scripts/ship-debug.ps1` が公開前チェック・JVM 単体テスト・debug APK 作成を行い、`-PhoneName` または環境変数 `ANDROID_MTP_PHONE_NAME` を指定すると、つながっている端末のダウンロードフォルダへ時刻付きのファイル名でコピーします。
+PC では `scripts/ship-debug.ps1` が公開前チェック、JVM の単体テスト、debug APK の作成を行います。This PC にダウンロードフォルダのある端末が1台だけ見えるときは、名前を指定しなくても、その端末へ時刻付きのファイル名でコピーします。見えないときと、2台以上のときはコピーしません。`-SkipCopy` を付けるとコピーしません。`-PhoneName` か環境変数 `ANDROID_MTP_PHONE_NAME` を指定したときは、その名前の端末へコピーします。
 
 [トップへ](#top)
 

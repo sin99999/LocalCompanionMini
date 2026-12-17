@@ -206,6 +206,19 @@ class ChatDiagramMathTest {
     }
 
     @Test
+    fun ellipseDollars_dropWhenTheyAreMathMarks() {
+        val origin = ChatBlocks.inlineRuns("中心が原点 \$(0,0)\$ の場合").joinToString("") { it.text }
+        val compare = ChatBlocks.inlineRuns("通常 \$a > b\$ です").joinToString("") { it.text }
+        val closer = ChatBlocks.inlineRuns("Ax^2 + Bxy + Cy^2 + Dx + Ey + F =0 \$\$").joinToString("") { it.text }
+        assertTrue(origin.contains("(0,0)"))
+        assertFalse(origin.contains("$"))
+        assertTrue(compare.contains("a > b"))
+        assertFalse(compare.contains("$"))
+        assertTrue(closer.contains("=0"))
+        assertFalse(closer.contains("$"))
+    }
+
+    @Test
     fun price_staysPlain() {
         val runs = ChatBlocks.inlineRuns("値段は \$100 です")
         val joined = runs.joinToString("") { it.text }

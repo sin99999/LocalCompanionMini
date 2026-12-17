@@ -189,8 +189,9 @@ object ChatLatex {
     }
 
     private fun leftoverInline(text: String): String {
-        if (!text.contains('\\')) return text
-        return toPrettyMath(text).ifBlank { text }
+        val stripped = if (text.contains("$$")) text.replace("$$", "") else text
+        if (!stripped.contains('\\')) return stripped
+        return toPrettyMath(stripped).ifBlank { stripped }
     }
 
     private fun addLeftover(out: MutableList<PrettyPiece>, text: String) {
@@ -256,10 +257,12 @@ object ChatLatex {
         if (inner.contains('\\') || inner.contains('^') || inner.contains('_') || inner.contains('=')) return true
         if (inner.length <= 24 && letterOnly.matches(inner)) return true
         if (inner.length <= 4 && inner.all { it.isDigit() }) return true
-        return inner.length <= 32 && inner.any { it.isLetter() } && inner.all {
-            it.isLetterOrDigit() || it in " ,()[].+-/"
-        }
+        if (inner.length > 32 || !inner.all { isMathSymbol(it) }) return false
+        return inner.any { it.isLetter() } || inner.any { it.isDigit() }
     }
+
+    private fun isMathSymbol(ch: Char): Boolean =
+        ch.isLetterOrDigit() || ch in " ,()[].+-/<>"
 
     private fun firstGroup(match: MatchResult): String {
         for (i in 1 until match.groupValues.size) {

@@ -24,8 +24,8 @@ android {
         applicationId = "com.localcompanion.mini"
         minSdk = 26
         targetSdk = 35
-        versionCode = 44
-        versionName = "0.3.8"
+        versionCode = 45
+        versionName = "0.3.9"
     }
 
     signingConfigs {

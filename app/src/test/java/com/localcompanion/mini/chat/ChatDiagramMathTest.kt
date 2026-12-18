@@ -227,6 +227,29 @@ class ChatDiagramMathTest {
     }
 
     @Test
+    fun whySentence_dollarRightArrow_showsArrowNotWord() {
+        val raw = "**それはなぜ？ \$\\rightarrow\$ 「液体や大規模な設備変更といった、外部"
+        val shown = ChatBlocks.parse(raw)
+            .filterIsInstance<ChatBlock.Prose>()
+            .joinToString("") { block ->
+                ChatBlocks.inlineRuns(block.text).joinToString("") { it.text }
+            }
+        assertTrue(shown.contains("→"))
+        assertFalse(shown.contains("arrow"))
+        assertTrue(shown.contains("それはなぜ？"))
+        assertTrue(shown.contains("液体や大規模な設備変更"))
+    }
+
+    @Test
+    fun prettyMath_rightArrow_isNotEatenByRight() {
+        val pretty = ChatLatex.toPrettyMath("\\left( a \\rightarrow b \\right)")
+        assertTrue(pretty.contains("→"))
+        assertFalse(pretty.contains("arrow"))
+        assertFalse(pretty.contains("\\left"))
+        assertFalse(pretty.contains("\\right"))
+    }
+
+    @Test
     fun bullets_stillParseAfterDiagramSplit() {
         val blocks = ChatBlocks.parse("まとめました。*お話し相手*情報の整理")
         val list = blocks.filterIsInstance<ChatBlock.BulletList>().single()

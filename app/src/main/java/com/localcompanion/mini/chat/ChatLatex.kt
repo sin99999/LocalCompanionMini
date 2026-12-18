@@ -23,6 +23,7 @@ object ChatLatex {
     private val label = Regex("""\\label\{[^}]*\}""")
     private val lineComment = Regex("""(?m)(?<!\\)%.*$""")
     private val leftoverCommand = Regex("""\\[A-Za-z]+""")
+    private val latexArrow = Regex("""\$\\(?:rightarrow|to)\$""")
     private val heading = Regex("""\\(?:section|subsection|subsubsection)\*?\{""")
     private val item = Regex("""\\item\s+([^\n\\]+)""")
     private val equationEnv = Regex("""\\begin\{(?:equation|align)\*?\}([\s\S]*?)\\end\{(?:equation|align)\*?\}""")
@@ -83,25 +84,26 @@ object ChatLatex {
         splitPrettyInline(text).joinToString("") { it.text }
 
     fun splitPrettyInline(text: String): List<PrettyPiece> {
-        if (text.isEmpty() || (!text.contains('$') && !text.contains('\\'))) {
-            return listOf(PrettyPiece(text, math = false))
+        val prepared = latexArrow.replace(text, "→")
+        if (prepared.isEmpty() || (!prepared.contains('$') && !prepared.contains('\\'))) {
+            return listOf(PrettyPiece(prepared, math = false))
         }
         val out = ArrayList<PrettyPiece>()
         var index = 0
         var used = false
-        for (match in inlineMath.findAll(text)) {
+        for (match in inlineMath.findAll(prepared)) {
             val inner = firstGroup(match)
             if (!looksLikeMath(inner) && match.value.startsWith('$')) continue
-            if (match.range.first > index) addLeftover(out, text.substring(index, match.range.first))
+            if (match.range.first > index) addLeftover(out, prepared.substring(index, match.range.first))
             out.add(PrettyPiece(toPrettyMath(inner), math = true))
             index = match.range.last + 1
             used = true
         }
         if (!used) {
-            addLeftover(out, text)
-            return out.ifEmpty { listOf(PrettyPiece(text, math = false)) }
+            addLeftover(out, prepared)
+            return out.ifEmpty { listOf(PrettyPiece(prepared, math = false)) }
         }
-        if (index < text.length) addLeftover(out, text.substring(index))
+        if (index < prepared.length) addLeftover(out, prepared.substring(index))
         return out
     }
 
@@ -139,8 +141,8 @@ object ChatLatex {
         t = unwrapCommands(t)
         t = t.replace("\\,", " ").replace("\\;", " ").replace("\\:", " ").replace("\\!", "")
         t = t.replace("\\qquad", " ").replace("\\quad", " ")
-        t = t.replace("\\left", "").replace("\\right", "")
         t = greekAndOps(t)
+        t = t.replace("\\left", "").replace("\\right", "")
         t = replaceSqrt(t)
         t = replaceFrac(t)
         t = t.replace("\\int", "∫").replace("\\sum", "∑").replace("\\prod", "∏")

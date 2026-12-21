@@ -6,7 +6,7 @@ package com.localcompanion.mini.chat
  */
 object ChatD2 {
     data class Node(val id: String, val label: String, val style: String)
-    data class Edge(val from: String, val to: String)
+    data class Edge(val from: String, val to: String, val label: String = "")
     data class Graph(
         val nodes: List<Node>,
         val edges: List<Edge>,
@@ -20,13 +20,12 @@ object ChatD2 {
     // 箱の class はコロン3つです。
     private val standaloneNode = Regex("""^[A-Za-z][A-Za-z0-9_]*(?:\[[^]]*])?(?::::[\w]+)?\s*$""")
     private val fillValue = Regex("""fill:\s*(#[0-9A-Fa-f]{3,8})""")
-    private val styleBreak = Regex("""(?<!\n)style\s+""", RegexOption.IGNORE_CASE)
     private val subgraphBreak = Regex("""(?<!\n)subgraph\s+""", RegexOption.IGNORE_CASE)
     private val endBreak = Regex("""(?<=])end\b""", RegexOption.IGNORE_CASE)
     private val afterClass = Regex("""(:::[\w]+)(?=[A-Z]|#|end\b)""")
     private val afterBracket = Regex("""(\[[^]]*])(?=[A-Za-z#])""")
     private val nodeDeclBreak = Regex("""(?<=[^\s\n])([A-Za-z][\w]*\[)""")
-    private val nodeBreak = Regex("""(?<![\n\w])([A-Za-z][\w]*(?:\[[^]]*])?(?:::[\w]+)?)(?=\s*-+>)""")
+    private val nodeBreak = Regex("""(?<![\nA-Za-z0-9_:])([A-Za-z][\w]*(?:\[[^]]*])?(?:::[\w]+)?)(?=\s*-+>)""")
     private val subgraphNodeBreak = Regex("""(subgraph[^\n]*?[）)])\s*([A-Za-z][\w]*\[)""", RegexOption.IGNORE_CASE)
     private val doubledTarget = Regex("""(-+>\s*)([A-Z]\d?)(?=[A-Z](?:\d)?\s*-+>)""")
     private val commentBreak = Regex("""(?<!\n)#(?=\s|-)""")
@@ -51,7 +50,7 @@ object ChatD2 {
     fun repair(text: String?): String {
         if (text.isNullOrBlank()) return ""
         var t = text.replace("\r\n", "\n").replace('\r', '\n')
-        t = styleBreak.replace(t, "\nstyle ")
+        t = breakStyleOutsideDelimiters(t)
         t = subgraphBreak.replace(t, "\nsubgraph ")
         t = commentBreak.replace(t, "\n#")
         t = afterBracket.replace(t, "$1\n")
@@ -92,9 +91,10 @@ object ChatD2 {
 
             val edge = edgeLine.matchEntire(line)
             if (edge != null) {
+                val (rightTarget, edgeLabel) = splitEdgeLabel(edge.groupValues[2])
                 val from = readNode(edge.groupValues[1], nodes)
-                val to = readNode(edge.groupValues[2], nodes)
-                if (from.isNotEmpty() && to.isNotEmpty()) edges.add(Edge(from, to))
+                val to = readNode(rightTarget, nodes)
+                if (from.isNotEmpty() && to.isNotEmpty()) edges.add(Edge(from, to, edgeLabel))
                 continue
             }
             if (standaloneNode.matches(line)) readNode(line, nodes)
@@ -113,6 +113,28 @@ object ChatD2 {
             index = end
         }
         return lines
+    }
+
+    fun fillIsDark(hex: String): Boolean {
+        val raw = hex.removePrefix("#")
+        val r: Int
+        val g: Int
+        val b: Int
+        when (raw.length) {
+            3 -> {
+                r = raw[0].digitToInt(16) * 17
+                g = raw[1].digitToInt(16) * 17
+                b = raw[2].digitToInt(16) * 17
+            }
+            6, 8 -> {
+                val rgb = if (raw.length == 8) raw.substring(2) else raw
+                r = rgb.substring(0, 2).toInt(16)
+                g = rgb.substring(2, 4).toInt(16)
+                b = rgb.substring(4, 6).toInt(16)
+            }
+            else -> return false
+        }
+        return 0.299 * r + 0.587 * g + 0.114 * b < 128
     }
 
     fun ranks(graph: Graph): Map<String, Int> {
@@ -148,4 +170,89 @@ object ChatD2 {
         }
         return id
     }
+
+    private fun splitEdgeLabel(rawRight: String): Pair<String, String> {
+        var inQuote = false
+        var bracketDepth = 0
+        var braceDepth = 0
+        var parenDepth = 0
+        for (i in rawRight.indices) {
+            val ch = rawRight[i]
+            if (ch == '"' && (i == 0 || rawRight[i - 1] != '\\')) {
+                inQuote = !inQuote
+            } else if (!inQuote) {
+                when (ch) {
+                    '[' -> bracketDepth++
+                    ']' -> if (bracketDepth > 0) bracketDepth--
+                    '{' -> braceDepth++
+                    '}' -> if (braceDepth > 0) braceDepth--
+                    '(' -> parenDepth++
+                    ')' -> if (parenDepth > 0) parenDepth--
+                    ':' -> if (bracketDepth == 0 && braceDepth == 0 && parenDepth == 0) {
+                        val prevColon = i > 0 && rawRight[i - 1] == ':'
+                        val nextColon = i + 1 < rawRight.length && rawRight[i + 1] == ':'
+                        if (!prevColon && !nextColon) {
+                            return rawRight.substring(0, i).trim() to rawRight.substring(i + 1).trim()
+                        }
+                    }
+                }
+            }
+        }
+        return rawRight to ""
+    }
+
+    private fun breakStyleOutsideDelimiters(text: String): String {
+        val out = StringBuilder(text.length + 16)
+        var inQuote = false
+        var bracketDepth = 0
+        var braceDepth = 0
+        for (i in text.indices) {
+            val ch = text[i]
+            if (ch == '"' && (i == 0 || text[i - 1] != '\\')) {
+                inQuote = !inQuote
+            } else if (!inQuote) {
+                when (ch) {
+                    '[' -> bracketDepth++
+                    ']' -> if (bracketDepth > 0) bracketDepth--
+                    '{' -> braceDepth++
+                    '}' -> if (braceDepth > 0) braceDepth--
+                }
+            }
+            if (!inQuote && bracketDepth == 0 && braceDepth == 0 &&
+                i > 0 && text[i - 1] != '\n' &&
+                isStyleKeywordAt(text, i) &&
+                shouldBreakBeforeStyle(text, i)
+            ) {
+                out.append('\n')
+            }
+            out.append(ch)
+        }
+        return out.toString()
+    }
+
+    private fun isStyleKeywordAt(text: String, index: Int): Boolean {
+        if (index + 5 >= text.length) return false
+        if (!text.regionMatches(index, "style", 0, 5, ignoreCase = true)) return false
+        return text[index + 5].isWhitespace()
+    }
+
+    private fun shouldBreakBeforeStyle(text: String, index: Int): Boolean {
+        val prev = text[index - 1]
+        if (prev == ' ' || prev == '\t' || prev == ',' || prev == ';' ||
+            prev == ']' || prev == '}' || prev == ')' || !isAsciiWord(prev)
+        ) {
+            return true
+        }
+        if (index >= 2 && text.regionMatches(index - 2, "px", 0, 2, ignoreCase = true)) return true
+        if (index >= 2 && text.regionMatches(index - 2, "em", 0, 2, ignoreCase = true)) return true
+        val hashAt = text.lastIndexOf('#', index - 1)
+        if (hashAt >= 0 && index - hashAt in 4..9) {
+            val hex = text.substring(hashAt + 1, index)
+            if (hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return true
+        }
+        return false
+    }
+
+    private fun isAsciiWord(ch: Char): Boolean =
+        ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch == '_'
 }

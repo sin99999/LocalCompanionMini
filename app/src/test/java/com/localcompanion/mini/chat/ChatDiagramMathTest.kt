@@ -255,4 +255,75 @@ class ChatDiagramMathTest {
         val list = blocks.filterIsInstance<ChatBlock.BulletList>().single()
         assertEquals(listOf("お話し相手", "情報の整理"), list.items)
     }
+
+    @Test
+    fun prettyMath_keepsOperatorNamesAndRespectsCommandBoundaries() {
+        val trig = ChatLatex.toPrettyMath("\\sin(x) + \\cos(x) + \\log(n) + \\lim_{x \\to 0}")
+        val top = ChatLatex.toPrettyMath("A^\\top")
+        assertTrue(trig.contains("sin"))
+        assertTrue(trig.contains("cos"))
+        assertTrue(trig.contains("log"))
+        assertTrue(trig.contains("lim"))
+        assertTrue(trig.contains("→"))
+        assertTrue(top.contains("⊤"))
+        assertFalse(top.contains("→p"))
+    }
+
+    @Test
+    fun prettyMath_nthRootAndManyFractions_areRendered() {
+        val cube = ChatLatex.toPrettyMath("\\sqrt[3]{8}")
+        val tenFracs = List(10) { "\\frac{1}{2}" }.joinToString(" + ")
+        val pretty = ChatLatex.toPrettyMath(tenFracs)
+        assertTrue(cube.contains("³"))
+        assertTrue(cube.contains("√("))
+        assertFalse(cube.contains("[3]"))
+        assertFalse(pretty.contains("\\frac"))
+        assertEquals(10, Regex("""1/2""").findAll(pretty).count())
+    }
+
+    @Test
+    fun d2_wordContainingStyleInsideLabel_staysIntact() {
+        val graph = ChatD2.parse("A[\"lifestyle guide\"] -> B[\"end\"]")
+        assertTrue(graph.nodes.any { it.label == "lifestyle guide" })
+        assertTrue(graph.nodes.any { it.label == "end" })
+        assertTrue(graph.edges.any { it.from == "A" && it.to == "B" })
+    }
+
+    @Test
+    fun d2_spaceBeforeStyleInsideLabel_staysIntact() {
+        val graph = ChatD2.parse("A[\"guide style sheet\"] -> B[\"end\"]")
+        assertTrue(graph.nodes.any { it.label == "guide style sheet" })
+        assertTrue(graph.nodes.any { it.label == "end" })
+    }
+
+    @Test
+    fun d2_classBeforeArrow_appliesFillWithoutFakeNode() {
+        val graph = ChatD2.parse(
+            """
+            style dark fill:#111111
+            A["暗い"]:::dark -> B["次"]
+            """.trimIndent(),
+        )
+        assertEquals("#111111", graph.fills["dark"])
+        assertTrue(graph.nodes.any { it.id == "A" && it.style == "dark" && it.label == "暗い" })
+        assertTrue(graph.nodes.any { it.id == "B" && it.label == "次" })
+        assertFalse(graph.nodes.any { it.id == "dark" || it.label == "dark" })
+        assertTrue(graph.edges.any { it.from == "A" && it.to == "B" })
+    }
+
+    @Test
+    fun d2_edgeLabel_isKept() {
+        val graph = ChatD2.parse("A[\"開始\"] -> B[\"終了\"]: 原因")
+        assertTrue(graph.nodes.any { it.label == "開始" })
+        assertTrue(graph.nodes.any { it.label == "終了" })
+        val edge = graph.edges.single { it.from == "A" && it.to == "B" }
+        assertEquals("原因", edge.label)
+    }
+
+    @Test
+    fun d2_darkFill_needsLightLabel() {
+        assertTrue(ChatD2.fillIsDark("#111111"))
+        assertFalse(ChatD2.fillIsDark("#fcc"))
+        assertFalse(ChatD2.fillIsDark("#E8EEF5"))
+    }
 }

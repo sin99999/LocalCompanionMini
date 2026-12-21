@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -88,12 +89,18 @@ fun ChatDiagramBlock(text: String, style: TextStyle) {
         gapY * (rankCount - 1).coerceAtLeast(0)
     val density = LocalDensity.current
     val line = MaterialTheme.colorScheme.onSurface
-    val labelStyle = style.copy(
-        color = Color(0xFF1A1A1A),
-        textAlign = TextAlign.Center,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
-    )
+    val edgeLabelPaint = remember(line, density) {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.argb(
+                (line.alpha * 255).toInt(),
+                (line.red * 255).toInt(),
+                (line.green * 255).toInt(),
+                (line.blue * 255).toInt(),
+            )
+            textAlign = android.graphics.Paint.Align.CENTER
+            textSize = with(density) { 11.sp.toPx() }
+        }
+    }
 
     Box(
         Modifier
@@ -139,6 +146,14 @@ fun ChatDiagramBlock(text: String, style: TextStyle) {
                         close()
                     }
                     drawPath(arrow, color = line)
+                    if (edge.label.isNotBlank()) {
+                        drawContext.canvas.nativeCanvas.drawText(
+                            edge.label,
+                            (x1 + x2) / 2f,
+                            mid - 4f,
+                            edgeLabelPaint,
+                        )
+                    }
                 }
                 graph.nodes.forEach { node ->
                     val p = positions[node.id] ?: return@forEach
@@ -177,7 +192,12 @@ fun ChatDiagramBlock(text: String, style: TextStyle) {
                     ) {
                         Text(
                             text = lines.joinToString("\n").ifBlank { node.label },
-                            style = labelStyle,
+                            style = style.copy(
+                                color = labelColorFor(node.style, graph.fills),
+                                textAlign = TextAlign.Center,
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp,
+                            ),
                         )
                     }
                 }
@@ -221,20 +241,24 @@ internal fun mathAnnotated(text: String) = buildAnnotatedString {
 private fun Char.isCjk(): Boolean =
     this in '\u3040'..'\u30ff' || this in '\u4e00'..'\u9fff'
 
-private fun fillFor(style: String, fills: Map<String, String>): Color {
+private fun fillHexFor(style: String, fills: Map<String, String>): String {
     val declared = fills[style]
-    if (!declared.isNullOrBlank()) {
-        parseHex(declared)?.let { return it }
-    }
+    if (!declared.isNullOrBlank()) return declared
     val key = style.lowercase()
     return when {
-        "root" in key -> Color(0xFFFFB4A8)
-        "solu" in key -> Color(0xFFB7E4B0)
-        "cause" in key -> Color(0xFFFFE08A)
-        "sympt" in key -> Color(0xFFFFC9C9)
-        else -> Color(0xFFE8EEF5)
+        "root" in key -> "#FFB4A8"
+        "solu" in key -> "#B7E4B0"
+        "cause" in key -> "#FFE08A"
+        "sympt" in key -> "#FFC9C9"
+        else -> "#E8EEF5"
     }
 }
+
+private fun fillFor(style: String, fills: Map<String, String>): Color =
+    parseHex(fillHexFor(style, fills)) ?: Color(0xFFE8EEF5)
+
+private fun labelColorFor(style: String, fills: Map<String, String>): Color =
+    if (ChatD2.fillIsDark(fillHexFor(style, fills))) Color.White else Color(0xFF1A1A1A)
 
 private fun parseHex(raw: String): Color? {
     val hex = raw.removePrefix("#")

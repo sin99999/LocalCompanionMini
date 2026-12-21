@@ -23,6 +23,42 @@ object ChatLatex {
     private val label = Regex("""\\label\{[^}]*\}""")
     private val lineComment = Regex("""(?m)(?<!\\)%.*$""")
     private val leftoverCommand = Regex("""\\[A-Za-z]+""")
+    private val commandToken = Regex("""\\([A-Za-z]+)""")
+    private val commandMap = mapOf(
+        "alpha" to "α", "beta" to "β", "gamma" to "γ", "delta" to "δ",
+        "epsilon" to "ε", "varepsilon" to "ε", "zeta" to "ζ", "eta" to "η",
+        "theta" to "θ", "vartheta" to "ϑ", "lambda" to "λ", "mu" to "μ",
+        "xi" to "ξ", "pi" to "π", "rho" to "ρ", "varrho" to "ϱ",
+        "sigma" to "σ", "varsigma" to "ς", "tau" to "τ", "phi" to "φ",
+        "varphi" to "φ", "chi" to "χ", "psi" to "ψ", "omega" to "ω",
+        "Gamma" to "Γ", "Delta" to "Δ", "Theta" to "Θ", "Lambda" to "Λ",
+        "Xi" to "Ξ", "Pi" to "Π", "Sigma" to "Σ", "Phi" to "Φ",
+        "Psi" to "Ψ", "Omega" to "Ω",
+        "times" to "×", "cdot" to "·", "pm" to "±", "mp" to "∓",
+        "leq" to "≦", "le" to "≦", "geq" to "≧", "ge" to "≧",
+        "neq" to "≠", "ne" to "≠", "approx" to "≒", "equiv" to "≡",
+        "sim" to "∼", "simeq" to "≃", "propto" to "∝", "infty" to "∞",
+        "rightarrow" to "→", "to" to "→", "leftarrow" to "←",
+        "leftrightarrow" to "↔", "Rightarrow" to "⇒", "implies" to "⇒",
+        "Leftrightarrow" to "⇔", "iff" to "⇔", "mapsto" to "↦",
+        "dots" to "…", "ldots" to "…", "cdots" to "⋯",
+        "langle" to "⟨", "rangle" to "⟩", "partial" to "∂",
+        "hbar" to "ℏ", "nabla" to "∇", "ell" to "ℓ",
+        "top" to "⊤", "perp" to "⊥", "parallel" to "∥",
+        "in" to "∈", "notin" to "∉", "subset" to "⊂", "subseteq" to "⊆",
+        "cup" to "∪", "cap" to "∩", "forall" to "∀", "exists" to "∃",
+        "emptyset" to "∅", "oplus" to "⊕", "otimes" to "⊗",
+        "int" to "∫", "iint" to "∬", "iiint" to "∭", "oint" to "∮",
+        "sum" to "∑", "prod" to "∏",
+        "sin" to "sin", "cos" to "cos", "tan" to "tan",
+        "sinh" to "sinh", "cosh" to "cosh", "tanh" to "tanh",
+        "sec" to "sec", "csc" to "csc", "cot" to "cot",
+        "log" to "log", "ln" to "ln", "exp" to "exp",
+        "lim" to "lim", "max" to "max", "min" to "min",
+        "sup" to "sup", "inf" to "inf", "det" to "det",
+        "arg" to "arg", "ker" to "ker", "dim" to "dim",
+        "mod" to "mod", "deg" to "deg", "gcd" to "gcd",
+    )
     private val latexArrow = Regex("""\$\\(?:rightarrow|to)\$""")
     private val heading = Regex("""\\(?:section|subsection|subsubsection)\*?\{""")
     private val item = Regex("""\\item\s+([^\n\\]+)""")
@@ -214,7 +250,7 @@ object ChatLatex {
 
     private fun replaceFrac(text: String): String {
         var t = text
-        repeat(8) {
+        repeat(64) {
             val at = t.indexOf("\\frac")
             if (at < 0) return t
             val first = readBrace(t, at + 4) ?: return t
@@ -226,11 +262,22 @@ object ChatLatex {
 
     private fun replaceSqrt(text: String): String {
         var t = text
-        repeat(8) {
+        repeat(64) {
             val at = t.indexOf("\\sqrt")
             if (at < 0) return t
-            val group = readBrace(t, at + 4) ?: return t
-            t = t.substring(0, at) + "√(" + toPrettyMath(group.first) + ")" + t.substring(group.second + 1)
+            var cursor = at + 5
+            while (cursor < t.length && t[cursor].isWhitespace()) cursor++
+            var rootIndex: String? = null
+            if (cursor < t.length && t[cursor] == '[') {
+                val close = t.indexOf(']', cursor + 1)
+                if (close > cursor) {
+                    rootIndex = t.substring(cursor + 1, close).trim()
+                    cursor = close + 1
+                }
+            }
+            val group = readBrace(t, cursor) ?: return t
+            val prefix = if (rootIndex.isNullOrEmpty()) "√(" else superscript(rootIndex) + "√("
+            t = t.substring(0, at) + prefix + toPrettyMath(group.first) + ")" + t.substring(group.second + 1)
         }
         return t
     }
@@ -294,26 +341,10 @@ object ChatLatex {
         else -> ch
     }
 
-    private fun greekAndOps(text: String): String {
-        var t = text
-        val map = listOf(
-            "\\alpha" to "α", "\\beta" to "β", "\\gamma" to "γ", "\\delta" to "δ",
-            "\\epsilon" to "ε", "\\varepsilon" to "ε", "\\zeta" to "ζ", "\\eta" to "η",
-            "\\theta" to "θ", "\\lambda" to "λ", "\\mu" to "μ", "\\xi" to "ξ",
-            "\\pi" to "π", "\\rho" to "ρ", "\\sigma" to "σ", "\\tau" to "τ",
-            "\\phi" to "φ", "\\chi" to "χ", "\\psi" to "ψ", "\\omega" to "ω",
-            "\\Gamma" to "Γ", "\\Delta" to "Δ", "\\Theta" to "Θ", "\\Lambda" to "Λ",
-            "\\Xi" to "Ξ", "\\Pi" to "Π", "\\Sigma" to "Σ", "\\Phi" to "Φ",
-            "\\Psi" to "Ψ", "\\Omega" to "Ω",
-            "\\times" to "×", "\\cdot" to "·", "\\pm" to "±", "\\leq" to "≦",
-            "\\geq" to "≧", "\\neq" to "≠", "\\approx" to "≒", "\\infty" to "∞",
-            "\\rightarrow" to "→", "\\to" to "→", "\\dots" to "…", "\\ldots" to "…",
-            "\\langle" to "⟨", "\\rangle" to "⟩", "\\partial" to "∂",
-            "\\hbar" to "ℏ", "\\nabla" to "∇", "\\ell" to "ℓ",
-        )
-        for ((key, value) in map) t = t.replace(key, value)
-        return t
-    }
+    private fun greekAndOps(text: String): String =
+        commandToken.replace(text) { match ->
+            commandMap[match.groupValues[1]] ?: match.value
+        }
 
     private enum class PieceKind { Heading, Item, Math }
 

@@ -58,7 +58,7 @@
 
 ## インストール
 
-公開している APK は、[Releases](https://github.com/sin99999/LocalCompanionMini/releases) にあります。スマートフォンのブラウザで、`LocalCompanionMini-0.3.9.apk` をダウンロードしてください。ダウンロードが終わったら、ブラウザのダウンロード一覧から、その APK を開いてください。ファイルはダウンロードフォルダにも保存されます。
+公開している APK は、[Releases](https://github.com/sin99999/LocalCompanionMini/releases) にあります。スマートフォンのブラウザで、`LocalCompanionMini-0.3.10.apk` をダウンロードしてください。ダウンロードが終わったら、ブラウザのダウンロード一覧から、その APK を開いてください。ファイルはダウンロードフォルダにも保存されます。
 
 初めて入れるときは、ブラウザからのインストールを許可する画面が出ます。許可したあと、もう一度その APK を開いてください。
 
